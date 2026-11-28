@@ -22,6 +22,8 @@ class Script(BaseModel):
     title: str
     angle: str = Field(description="One line: the hook angle chosen and why it fits the product.")
     avatar_prompt: str = Field(description="Short visual description of the presenter speaking, for the animation model.")
+    hook_title: str = Field(description="2 to 6 punchy words shown on screen over the first seconds. Not the same words as the first spoken line.")
+    cta_text: str = Field(description="2 to 6 words for the end card, e.g. 'Order on Instagram'. Only what the brief supports.")
     segments: list[Segment]
 
 
@@ -56,7 +58,8 @@ def _mock_script(brief: str, n_products: int) -> Script:
         segs.append(Segment(visual="product", product_index=i, say="Look at this. It's honestly so simple to use."))
     segs.append(Segment(visual="avatar", product_index=0, say="Link is below. Go check it out before it sells out."))
     return Script(title="Mock script", angle="Mock mode: no model call was made.",
-                  avatar_prompt="A person talking casually to a phone camera.", segments=segs)
+                  avatar_prompt="A person talking casually to a phone camera.",
+                  hook_title="Wait for it", cta_text="Link below", segments=segs)
 
 
 def write_script(brief: str, product_images: list[Path], presenter_image: Path | None,
@@ -159,3 +162,92 @@ def learn(current: list[dict], fixed_rules: list[str], evidence: str, max_lesson
     result = response.parsed_output
     result.lessons = result.lessons[:max_lessons]
     return result
+
+
+# ------------------------------------------------------------------ director
+class EditPlan(BaseModel):
+    caption_style: Literal["pop", "karaoke", "clean", "boxed", "none"]
+    caption_position: Literal["lower", "middle"]
+    punch_ins: bool = Field(description="Alternate tight and wide framing on talking lines.")
+    flash_cuts: bool = Field(description="Quick white flash into each new shot.")
+    progress_bar: bool = Field(description="Thin bar along the top that fills as the video plays.")
+    look: Literal["natural", "warm", "crisp", "moody", "mono"]
+    pace: Literal["normal", "brisk", "fast"] = Field(description="Speech speed: 1.0x, 1.1x, 1.2x.")
+    hook_title: str = Field(description="On-screen text over the first seconds; empty for none.")
+    cta_text: str = Field(description="End card text; empty for none.")
+    music_volume: float = Field(description="0 to 1. Music is only heard if the creator uploaded a track.")
+
+
+class DirectorTake(BaseModel):
+    reply: str = Field(description="One or two short sentences to the creator: what you changed, or why you didn't.")
+    segments: list[Segment] = Field(description="The full script after your changes (unchanged lines included).")
+    edit: EditPlan = Field(description="The full edit settings after your changes.")
+    render_now: bool = Field(description="True only if the creator asked to render, export or make the video now.")
+
+
+DIRECTOR_SYSTEM = """You are the director of a short UGC video ad. The creator talks to you in plain words; you change the script and the edit to match, like a good human editor would.
+
+You can change:
+- The script lines: rewrite, shorten, lengthen, reorder, add or remove lines, change the shot for a line ('avatar' = presenter on camera, 'product' = cut to product photo N).
+- The edit: caption style (pop = bold word pops, karaoke = words fill as spoken, clean = calm sentence captions, boxed = text on a dark box, none), caption position, punch-in zooms, flash cuts, progress bar, colour look, pace, hook title, end card text, music volume.
+
+Rules:
+- Do exactly what was asked, plus only the small changes needed to make it work (e.g. shortening to hit a target length). Leave everything else as it is.
+- About 2.6 spoken words per second at normal pace; brisk is 1.1x, fast is 1.2x.
+- Keep the script's facts honest: use only what is in the brief and the current script. No invented claims, prices or testimonials.
+- Product photo indexes must exist. If asked for something you can't do (new footage, a specific song, effects not listed), say so briefly in the reply and suggest the closest option.
+- Follow the creator's playbook below unless this instruction says otherwise.
+- Reply like a calm, confident editor. Short."""
+
+
+def _mock_direct(message: str, segments: list[dict], edit_plan: dict) -> DirectorTake:
+    m = message.lower()
+    segs = [Segment(**s) for s in segments]
+    e = dict(edit_plan)
+    done = []
+    for style in ("karaoke", "clean", "boxed", "pop"):
+        if style in m:
+            e["caption_style"] = style; done.append(f"{style} captions")
+    for look in ("warm", "crisp", "moody", "mono"):
+        if look in m:
+            e["look"] = look; done.append(f"{look} look")
+    if "shorter" in m and len(segs) > 2:
+        segs.pop(-2); done.append("cut a line")
+    if "faster" in m or "fast pace" in m:
+        e["pace"] = "brisk"; done.append("brisker pace")
+    if "no captions" in m:
+        e["caption_style"] = "none"; done.append("captions off")
+    reply = "Test mode: " + (", ".join(done) if done else "I couldn't match that to a change.") + "."
+    return DirectorTake(reply=reply, segments=segs, edit=EditPlan(**e), render_now="render" in m)
+
+
+def direct(message: str, brief: str, segments: list[dict], edit_plan: dict, labels: list[str],
+           playbook: str = "", history: list[dict] | None = None) -> DirectorTake:
+    if settings.mock:
+        return _mock_direct(message, segments, edit_plan)
+
+    import json
+
+    import anthropic
+
+    shots = "\n".join(f"- product {i}: {l}" for i, l in enumerate(labels)) or "(no product photos)"
+    recent = "\n".join(f"Creator: {h['you']}\nYou: {h['director']}" for h in (history or [])[-4:])
+    state = (f"BRIEF:\n{brief}\n\nPRODUCT PHOTOS:\n{shots}\n\n"
+             f"CURRENT SCRIPT (JSON):\n{json.dumps(segments, ensure_ascii=False)}\n\n"
+             f"CURRENT EDIT (JSON):\n{json.dumps(edit_plan)}\n\n"
+             + (f"CREATOR'S PLAYBOOK:\n{playbook}\n\n" if playbook else "")
+             + (f"EARLIER IN THIS SESSION:\n{recent}\n\n" if recent else "")
+             + f"INSTRUCTION:\n{message}")
+    response = anthropic.Anthropic().beta.messages.parse(
+        model=settings.models.llm,
+        max_tokens=16000,
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",
+        output_config={"effort": "low"},
+        system=DIRECTOR_SYSTEM,
+        messages=[{"role": "user", "content": state}],
+        output_format=DirectorTake,
+    )
+    if response.stop_reason == "refusal" or response.parsed_output is None:
+        raise RuntimeError("The director couldn't work with that instruction. Try rewording it.")
+    return response.parsed_output

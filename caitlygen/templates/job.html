@@ -80,6 +80,24 @@
     {% endif %}
 
     {% if script and s in ('review', 'failed', 'done') %}
+      <section class="director panel" id="director">
+        <div class="dhead"><span class="dmark">✦</span><div><b>Director</b><small>Say what you want changed, in your own words. ~${{ '%.2f' % prices.director_per_call }} each.</small></div></div>
+        <div class="dlog" id="dlog">
+          {% for m in (job.data.director_log or [])[-6:] %}
+          <p class="you">{{ m.you }}</p><p class="dir">{{ m.director }}</p>
+          {% endfor %}
+        </div>
+        <form id="df" class="dform">
+          <input name="message" id="dmsg" autocomplete="off" placeholder="e.g. Punchier hook, make it 20 seconds, karaoke captions, then render" maxlength="600">
+          <button class="btn sm" aria-label="Send">→</button>
+        </form>
+        <div class="dchips">
+          {% for c in ['Punchier hook', 'Make it 20 seconds', 'More casual, like talking to a friend', 'Show the product sooner', 'Karaoke captions and a warm look', 'Render it'] %}
+          <button type="button" class="chip">{{ c }}</button>
+          {% endfor %}
+        </div>
+      </section>
+
       {% if s == 'done' %}
       <details class="more" style="margin-top:34px">
         <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>Edit the script and render again</summary>
@@ -119,8 +137,49 @@
 <div class="timeline-legend"><span>0s</span><span id="total">—</span></div>
 <div class="lines" id="lines"></div>
 <button type="button" class="btn ghost sm add-line" id="add">+ Add a line</button>
+
+<section class="panel editp" id="edit">
+  <h2 class="section">Edit</h2>
+  <div class="erow"><span class="elabel">Captions</span>
+    <div class="seg-ctl seg-wrap">{% for k, v in opts.caption_style.items() %}<input type="radio" name="caption_style" id="cs-{{ k }}" value="{{ k }}" {{ 'checked' if ed.caption_style == k }}><label for="cs-{{ k }}">{{ v }}</label>{% endfor %}</div>
+  </div>
+  <div class="erow"><span class="elabel">Position</span>
+    <div class="seg-ctl">{% for k, v in opts.caption_position.items() %}<input type="radio" name="caption_position" id="cp-{{ k }}" value="{{ k }}" {{ 'checked' if ed.caption_position == k }}><label for="cp-{{ k }}">{{ v }}</label>{% endfor %}</div>
+  </div>
+  <div class="erow"><span class="elabel">Look</span>
+    <div class="looks">{% for k, v in opts.look.items() %}<input type="radio" name="look" id="lk-{{ k }}" value="{{ k }}" {{ 'checked' if ed.look == k }}><label for="lk-{{ k }}" class="look look-{{ k }}"><i style="background-image:url(/media/{{ job.id }}/poster)"></i>{{ v }}</label>{% endfor %}</div>
+  </div>
+  <div class="erow"><span class="elabel">Pace</span>
+    <div class="seg-ctl">{% for k, v in opts.pace.items() %}<input type="radio" name="pace" id="pc-{{ k }}" value="{{ k }}" {{ 'checked' if ed.pace == k }}><label for="pc-{{ k }}">{{ v }}</label>{% endfor %}</div>
+  </div>
+  <div class="egrid">
+    <label class="field-label"><span>Hook title <span class="faint">· first 3 seconds</span></span><input class="input" name="hook_title" value="{{ ed.hook_title }}" maxlength="60" placeholder="e.g. Dry skin? Watch this"></label>
+    <label class="field-label"><span>End card <span class="faint">· last 3 seconds</span></span><input class="input" name="cta_text" value="{{ ed.cta_text }}" maxlength="60" placeholder="e.g. Order on Instagram"></label>
+  </div>
+  <div style="margin-top:8px">
+    <label class="switch"><span class="txt">Punch-in zooms<small>Alternate tight and wide framing as you talk</small></span><input type="checkbox" name="punch_ins" {{ 'checked' if ed.punch_ins }}><span class="knob"></span></label>
+    <label class="switch"><span class="txt">Flash cuts<small>A quick white flash into each new shot</small></span><input type="checkbox" name="flash_cuts" {{ 'checked' if ed.flash_cuts }}><span class="knob"></span></label>
+    <label class="switch"><span class="txt">Progress bar<small>Thin bar along the top, keeps people watching</small></span><input type="checkbox" name="progress_bar" {{ 'checked' if ed.progress_bar }}><span class="knob"></span></label>
+  </div>
+  <div class="erow" style="align-items:center">
+    <span class="elabel">Music</span>
+    <div class="music">
+      {% if music_name %}
+      <span class="track">♪ {{ music_name }}</span>
+      <input type="range" name="music_volume" min="0" max="0.6" step="0.02" value="{{ ed.music_volume }}" aria-label="Music volume">
+      <form method="post" action="/jobs/{{ job.id }}/music"><input type="hidden" name="remove" value="true"><button class="linkish">Remove</button></form>
+      {% else %}
+      <form method="post" action="/jobs/{{ job.id }}/music" enctype="multipart/form-data" class="file-chip btn ghost sm">Add a track<input type="file" name="music" accept="audio/*" onchange="this.form.submit()"></form>
+      <span class="faint small">Your own or licensed music. It dips under your voice automatically.</span>
+      <input type="hidden" name="music_volume" value="{{ ed.music_volume }}">
+      {% endif %}
+    </div>
+  </div>
+</section>
+
 <form method="post" action="/jobs/{{ job.id }}/script" id="sf" class="dock">
   <input type="hidden" name="script_json" id="sj">
+  <input type="hidden" name="edit_json" id="ej">
   <span class="est" id="est">—</span>
   <span class="actions">
     <button class="btn ghost sm" name="action" value="save">Save</button>
@@ -159,6 +218,27 @@
   {% endif %}
 
   {% if script and job.status in ('review', 'failed', 'done') %}
+  // ---- director
+  const df = document.getElementById('df'), dmsg = document.getElementById('dmsg'), dlog = document.getElementById('dlog');
+  function bubble(cls, text) { const p = document.createElement('p'); p.className = cls; p.textContent = text; dlog.appendChild(p); dlog.scrollTop = dlog.scrollHeight; return p; }
+  async function sendDirector(text) {
+    if (!text.trim() || df.dataset.busy) return;
+    df.dataset.busy = '1'; dmsg.value = ''; bubble('you', text);
+    const thinking = bubble('dir thinking', 'On it…');
+    try {
+      const r = await fetch(`/jobs/${ID}/director`, { method: 'POST', body: new URLSearchParams({ message: text }),
+        headers: { accept: 'application/json' } });
+      const j = await r.json();
+      thinking.classList.remove('thinking');
+      if (!r.ok) { thinking.textContent = j.detail || 'Something went wrong.'; thinking.classList.add('err'); delete df.dataset.busy; return; }
+      thinking.textContent = j.reply + (j.render ? ' Rendering now.' : '');
+      setTimeout(() => location.reload(), j.render ? 700 : 1100);
+    } catch (e) { thinking.textContent = 'Could not reach the director.'; thinking.classList.add('err'); delete df.dataset.busy; }
+  }
+  df.addEventListener('submit', e => { e.preventDefault(); sendDirector(dmsg.value); });
+  document.querySelectorAll('.dchips .chip').forEach(c => c.onclick = () => sendDirector(c.textContent));
+  dlog.scrollTop = dlog.scrollHeight;
+
   const N = {{ job.data.products | length }}, MODE = {{ job.mode | tojson }}, P = {{ prices | tojson }}, ID = {{ job.id | tojson }};
   let segs = {{ script.segments | tojson }};
   const LABELS = {{ (job.data.product_labels or []) | tojson }};
@@ -177,13 +257,38 @@
       b.dataset.i = i; tl.appendChild(b);
     });
     const total = segs.reduce((a, s) => a + secs(s.say), 0);
-    const talk = segs.filter(s => s.visual === 'avatar').reduce((a, s) => a + secs(s.say), 0);
-    const chars = segs.reduce((a, s) => a + s.say.length, 0);
-    const avatar = MODE === 'video' ? P.lipsync_flat_upto_40s + Math.max(0, talk - 40) * P.lipsync_per_sec_over_40 : talk * P.photo_avatar_per_sec;
     document.getElementById('total').textContent = `${Math.round(total)}s`;
-    document.getElementById('est').innerHTML = `<b>~${Math.round(total)}s</b> · about $${(avatar + chars / 1000 * P.tts_per_1k_chars).toFixed(2)} to render`;
+    estimate();
     lines.querySelectorAll('.secs').forEach((el, i) => el.textContent = segs[i] ? `${Math.round(secs(segs[i].say))}s` : '');
   }
+  // ---- edit panel
+  const EP = document.getElementById('edit');
+  function readEdit() {
+    const v = n => (EP.querySelector(`[name=${n}]:checked`) || {}).value;
+    const c = n => !!EP.querySelector(`[name=${n}]`)?.checked;
+    return {
+      caption_style: v('caption_style'), caption_position: v('caption_position'), look: v('look'), pace: v('pace'),
+      punch_ins: c('punch_ins'), flash_cuts: c('flash_cuts'), progress_bar: c('progress_bar'),
+      hook_title: EP.querySelector('[name=hook_title]').value, cta_text: EP.querySelector('[name=cta_text]').value,
+      music_volume: +(EP.querySelector('[name=music_volume]')?.value || 0.18),
+    };
+  }
+  let estTimer = null;
+  function estimate() {
+    clearTimeout(estTimer);
+    estTimer = setTimeout(async () => {
+      try {
+        const r = await fetch(`/api/jobs/${ID}/estimate`, { method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ segments: segs, edit: readEdit() }) });
+        const e = await r.json();
+        document.getElementById('est').innerHTML = e.total > 0
+          ? `<b>~${Math.round(e.seconds)}s</b> · about $${e.total.toFixed(2)} to render`
+          : `<b>~${Math.round(e.seconds)}s</b> · <span class="free">free re-export</span>, voice and lips reused`;
+      } catch (err) {}
+    }, 250);
+  }
+  EP.addEventListener('input', estimate); EP.addEventListener('change', estimate);
+
   function hot(i, on) { tl.children[i]?.classList.toggle('hot', on); }
   function grow(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }
 
@@ -224,6 +329,7 @@
   };
   document.getElementById('sf').addEventListener('submit', e => {
     document.getElementById('sj').value = JSON.stringify({ segments: segs });
+    document.getElementById('ej').value = JSON.stringify(readEdit());
     // Keep the clicked button enabled so its action is sent; just block double submits.
     if (e.target.dataset.sent) return e.preventDefault();
     e.target.dataset.sent = '1'; if (e.submitter) e.submitter.style.opacity = '.5';

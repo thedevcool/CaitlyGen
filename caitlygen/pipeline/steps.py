@@ -7,7 +7,7 @@ from pathlib import Path
 from .. import costs, db, learning, notify
 from ..config import settings
 from ..providers import fal, llm, research
-from . import captions, images, media
+from . import captions, edit, images, media
 
 log = logging.getLogger("caitlygen.steps")
 
@@ -87,6 +87,10 @@ def prepare(job: dict) -> None:
 
     data["script"] = script.model_dump()
     data["draft_script"] = script.model_dump()  # kept so CaitlyGen can learn from your edits
+    if "edit" not in data:
+        data["edit"] = edit.normalize(None, data["script"])
+        if not data.get("captions", True):
+            data["edit"]["caption_style"] = "none"
     data["lessons_used"] = n_lessons
     data["brief_used"] = brief
     est = costs.estimate_render(data["script"], job["mode"])
@@ -104,61 +108,82 @@ def prepare(job: dict) -> None:
 def render(job: dict) -> None:
     jid, data, d = job["id"], job["data"], job_dir(job["id"])
     script = data["script"]
+    ed = edit.normalize(data.get("edit"), script)
     segments = [s for s in script["segments"] if s["say"].strip()]
     if not segments:
         raise ValueError("The script has no spoken lines.")
-    est = costs.estimate_render(script, job["mode"])
+    est = edit.estimate(job, script, ed, d)
     costs.check(est["total"], "Rendering this video")
     voice_ref = Path(data["voice_ref"]) if data.get("voice_ref") else None
     products = [Path(p) for p in data["products"]]
+    cd = edit.cache_dir(d)
+    speed = edit.PACES[ed["pace"]][1]
 
-    # 1. Voice, one file per segment so we know exact timings.
+    # 1. Voice, one file per line, cached by its words + pace (re-edits reuse them for free).
     db.update_job(jid, stage="voice")
     seg_audio: list[Path] = []
-    for i, seg in enumerate(segments):
-        seg_audio.append(fal.tts(seg["say"], d / f"seg{i}.wav", voice_ref))
-    costs.charge(jid, "voice", costs.tts_cost(sum(len(s["say"]) for s in segments)))
+    keys: list[str] = []
+    new_chars = 0
+    for seg in segments:
+        key = edit.voice_key(seg["say"], ed["pace"], data.get("voice_ref"))
+        out = cd / f"voice_{key}.wav"
+        if not out.exists():
+            raw = fal.tts(seg["say"], cd / f"tts_{key}.wav", voice_ref)
+            media.retime(raw, speed, out) if speed != 1.0 else raw.rename(out)
+            new_chars += len(seg["say"])
+        seg_audio.append(out)
+        keys.append(key)
+    costs.charge(jid, "voice", costs.tts_cost(new_chars))
     lengths = [media.duration(a) for a in seg_audio]
     total = sum(lengths)
     if total > settings.max_video_seconds + 5:
         raise ValueError(f"The voice-over runs {total:.0f}s; the limit is {settings.max_video_seconds}s. Shorten the script.")
 
-    # 2. One talking-avatar render covering only the parts where the presenter is on screen.
+    # 2. One talking-avatar render for the on-camera lines, cached by exactly those lines.
     db.update_job(jid, stage="avatar")
     talk_idx = [i for i, s in enumerate(segments) if s["visual"] == "avatar"]
     avatar_video: Path | None = None
     if talk_idx:
-        talk_audio = media.concat_audio([seg_audio[i] for i in talk_idx], d / "talk.wav")
-        talk_seconds = media.duration(talk_audio)
-        source = Path(data["avatar"])
-        if job["mode"] == "video":
-            avatar_video = fal.lipsync_video(source, talk_audio, d / "avatar.mp4")
-        else:
-            avatar_video = fal.photo_avatar(source, talk_audio, d / "avatar.mp4", script.get("avatar_prompt", ""))
-        costs.charge(jid, "avatar", costs.lipsync_cost(talk_seconds, job["mode"]))
+        akey = edit.avatar_key([keys[i] for i in talk_idx], job["mode"], data["avatar"])
+        avatar_video = cd / f"avatar_{akey}.mp4"
+        if not avatar_video.exists():
+            talk_audio = media.concat_audio([seg_audio[i] for i in talk_idx], cd / f"talk_{akey}.wav")
+            talk_seconds = media.duration(talk_audio)
+            source = Path(data["avatar"])
+            if job["mode"] == "video":
+                fal.lipsync_video(source, talk_audio, avatar_video)
+            else:
+                fal.photo_avatar(source, talk_audio, avatar_video, script.get("avatar_prompt", ""))
+            costs.charge(jid, "avatar", costs.lipsync_cost(talk_seconds, job["mode"]))
 
-    # 3. Edit: avatar slices and product cutaways in script order.
+    # 3. Edit: avatar slices (with punch-ins) and product cutaways, in script order.
     db.update_job(jid, stage="edit")
     clips: list[Path] = []
     offset = 0.0
+    talk_n = 0
     for i, seg in enumerate(segments):
         out = d / f"clip{i}.mp4"
+        flash = ed["flash_cuts"] and i > 0
         if seg["visual"] == "avatar" and avatar_video is not None:
-            clips.append(media.avatar_slice(avatar_video, offset, lengths[i], seg_audio[i], out))
-            offset += media.duration(seg_audio[i])
+            zoom = 1.14 if (ed["punch_ins"] and talk_n % 2 == 1) else 1.0
+            clips.append(media.avatar_slice(avatar_video, offset, lengths[i], seg_audio[i], out, zoom, flash))
+            offset += lengths[i]
+            talk_n += 1
         else:
             img = products[seg.get("product_index", 0)] if products else Path(data["avatar"])
-            clips.append(media.product_clip(img, lengths[i], seg_audio[i], out))
+            clips.append(media.product_clip(img, lengths[i], seg_audio[i], out, flash))
     rough = media.concat_clips(clips, d / "rough.mp4")
 
-    # 4. Captions.
+    # 4. Finish: look, captions + titles, progress bar, music ducked under the voice.
     final = d / "final.mp4"
-    if data.get("captions", True):
-        ass = captions.build_ass([(s["say"], lengths[i]) for i, s in enumerate(segments)], d / "captions.ass")
-        media.burn_captions(rough, ass, final)
-    else:
-        rough.rename(final)
+    ass = None
+    if ed["caption_style"] != "none" or ed["hook_title"] or ed["cta_text"]:
+        ass = captions.build_ass([(s["say"], lengths[i]) for i, s in enumerate(segments)], d / "captions.ass",
+                                 ed["caption_style"], ed["caption_position"], ed["hook_title"], ed["cta_text"])
+    music = Path(data["music"]) if data.get("music") and Path(data["music"]).exists() else None
+    media.finish(rough, final, ass, edit.LOOKS[ed["look"]][1], ed["progress_bar"], music, ed["music_volume"])
     media.thumbnail(final, d / "thumb.jpg")
+    data["edit"] = ed
 
     data["output"] = str(final)
     data["seconds"] = round(media.duration(final), 1)

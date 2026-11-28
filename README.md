@@ -32,6 +32,8 @@ The voice, lip and transcription models are open source (Chatterbox, LatentSync,
 | Lip-sync / animation | $0.20 flat up to 40s | ~$0.20 per second on camera (~$4 for 20s) |
 | Online research (on by default) | ~$0.20 | ~$0.20 |
 | Learning from your edits and ratings | ~$0.04 each | ~$0.04 each |
+| Director instructions (optional) | ~$0.03 each | ~$0.03 each |
+| Re-exporting after edit-only changes | $0 | $0 |
 | Editing, captions, product shots | $0 | $0 |
 | Hosting (your computer) and email (Gmail) | $0 | $0 |
 | **30-second video** | **≈ $0.55** | **≈ $4.50** |
@@ -105,6 +107,36 @@ python -m pytest -q tests    # end-to-end test in mock mode
 5. **Approve & render**, then go rest. An email arrives with the link when it's done. Download the MP4.
 
 Tick **Render straight away** to go from upload to finished video without reviewing.
+
+### The Director
+
+On the script page, the **Director** box takes plain instructions, like you'd give a human editor:
+
+> "Punchier hook, make it 20 seconds, karaoke captions, warm look, then render."
+
+It rewrites, shortens, reorders or re-shoots lines (you or a product photo), changes any edit setting, replies with what it did, and starts the render if you asked. It follows your Learning playbook and only uses facts already in the brief and script. One-tap suggestions sit under the box. Each instruction costs about $0.03. Script changes it makes count as edits, so CaitlyGen learns from them too.
+
+### Editing (the CapCut-style part)
+
+The **Edit** panel under the script, which the Director can also set:
+
+| Control | Options |
+|---|---|
+| Captions | Bold pop, Karaoke (words fill as spoken), Clean, Boxed, Off; lower or middle |
+| Look | Natural, Warm, Crisp, Moody, Mono colour grades |
+| Pace | Normal, Brisk (1.1×), Fast (1.2×), pitch unchanged |
+| Hook title | Big boxed text over the first ~3 seconds (the writer suggests one) |
+| End card | Call-to-action card over the last ~3 seconds |
+| Punch-in zooms | Alternates tight and wide framing on talking lines (jump-cut feel) |
+| Flash cuts | Quick white flash into each new shot |
+| Progress bar | Thin bar along the top that fills as the video plays |
+| Music | Upload your own or licensed track; it dips under your voice automatically and fades out |
+
+Every render is loudness-normalised for social (−14 LUFS).
+
+**Re-exports are free.** Voice lines and the lip-synced footage are cached under a fingerprint of what made them. Change captions, look, music, titles or effects and re-render: only ffmpeg runs, and it costs $0. Change one line, and only that line's voice and the on-camera footage are made again. The bar at the bottom of the script page shows the real cost as you edit, including "free re-export" when nothing new needs making.
+
+What it doesn't do (yet), compared with CapCut: dragging clips on a timeline, transitions other than cuts and flashes, stickers and sound effects, a stock music library, and green-screen.
 
 ### Research
 
@@ -192,7 +224,8 @@ caitlygen/
   pipeline/images.py  image studio: presets, gallery, background generation
   pipeline/steps.py   prepare (brief -> script) and render (script -> video)
   pipeline/media.py   ffmpeg editing
-  pipeline/captions.py captions
+  pipeline/captions.py caption styles, hook title, end card
+  pipeline/edit.py    edit settings and the render cache (free re-exports)
 tests/                end-to-end test in mock mode
 ```
 

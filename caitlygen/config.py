@@ -52,6 +52,7 @@ class Prices:
     llm_per_call: float = float(os.getenv("CG_PRICE_LLM_CALL", "0.10"))
     research_per_call: float = float(os.getenv("CG_PRICE_RESEARCH", "0.20"))  # web searches + reading
     learn_per_call: float = float(os.getenv("CG_PRICE_LEARN", "0.04"))  # one learning update
+    director_per_call: float = float(os.getenv("CG_PRICE_DIRECTOR", "0.03"))  # one instruction
     image_fast: float = float(os.getenv("CG_PRICE_IMAGE_FAST", "0.003"))
     image_best: float = float(os.getenv("CG_PRICE_IMAGE_BEST", "0.04"))
     image_edit: float = float(os.getenv("CG_PRICE_IMAGE_EDIT", "0.04"))

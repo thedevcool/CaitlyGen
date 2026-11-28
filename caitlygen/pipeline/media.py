@@ -116,16 +116,25 @@ def _cover() -> str:
     return f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1"
 
 
-def avatar_slice(avatar: Path, start: float, seconds: float, audio: Path, out: Path) -> Path:
-    """Cut [start, start+seconds) out of the talking-avatar video, put the segment audio on it."""
+FLASH = "fade=t=in:st=0:d=0.14:color=white"
+
+
+def avatar_slice(avatar: Path, start: float, seconds: float, audio: Path, out: Path,
+                 zoom: float = 1.0, flash: bool = False) -> Path:
+    """Cut [start, start+seconds) out of the talking-avatar video, put the segment audio on it.
+
+    zoom > 1 punches in (CapCut-style jump-cut framing); flash adds a quick white flash in.
+    """
+    punch = f"crop=iw/{zoom:.3f}:ih/{zoom:.3f}:(iw-iw/{zoom:.3f})/2:(ih-ih/{zoom:.3f})/3," if zoom > 1.001 else ""
+    vf = f"{punch}{_cover()},fps={FPS},tpad=stop_mode=clone:stop_duration=3" + (f",{FLASH}" if flash else "")
     run(["-ss", f"{start:.3f}", "-t", f"{seconds:.3f}", "-i", str(avatar), "-i", str(audio),
-         "-map", "0:v", "-map", "1:a", "-vf", f"{_cover()},fps={FPS},tpad=stop_mode=clone:stop_duration=3",
+         "-map", "0:v", "-map", "1:a", "-vf", vf,
          "-af", "apad", "-t", f"{seconds:.3f}",
          *VCODEC, *ACODEC, str(out)])
     return out
 
 
-def product_clip(image: Path, seconds: float, audio: Path, out: Path) -> Path:
+def product_clip(image: Path, seconds: float, audio: Path, out: Path, flash: bool = False) -> Path:
     """Product cutaway: blurred fill background, product centred, slow push-in."""
     W, H = settings.width, settings.height
     frames = max(1, int(seconds * FPS))
@@ -135,7 +144,7 @@ def product_clip(image: Path, seconds: float, audio: Path, out: Path) -> Path:
         f"[b]scale={int(W*0.86)}:{int(H*0.62)}:force_original_aspect_ratio=decrease[fg];"
         f"[bg][fg]overlay=(W-w)/2:(H-h)/2,scale={W*2}:{H*2},"
         f"zoompan=z='min(1+0.0015*on,1.12)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
-        f":d={frames}:s={W}x{H}:fps={FPS},setsar=1[v]"
+        f":d={frames}:s={W}x{H}:fps={FPS},setsar=1" + (f",{FLASH}" if flash else "") + "[v]"
     )
     run(["-loop", "1", "-framerate", str(FPS), "-i", str(image), "-i", str(audio),
          "-filter_complex", graph, "-map", "[v]", "-map", "1:a", "-t", f"{seconds:.3f}",
@@ -150,6 +159,42 @@ def concat_clips(clips: list[Path], out: Path) -> Path:
     streams = "".join(f"[{i}:v][{i}:a]" for i in range(len(clips)))
     run([*args, "-filter_complex", f"{streams}concat=n={len(clips)}:v=1:a=1[v][a]",
          "-map", "[v]", "-map", "[a]", *VCODEC, *ACODEC, str(out)])
+    return out
+
+
+def retime(audio: Path, speed: float, out: Path) -> Path:
+    """Speed up speech without changing pitch (pace control)."""
+    if abs(speed - 1.0) < 0.01:
+        return audio
+    run(["-i", str(audio), "-af", f"atempo={speed:.3f}", "-ac", "1", "-ar", "44100", str(out)])
+    return out
+
+
+def finish(video: Path, out: Path, ass_file: Path | None = None, look: str = "", progress_bar: bool = False,
+           music: Path | None = None, music_volume: float = 0.18) -> Path:
+    """Final pass: colour look, captions and titles, progress bar, music ducked under the voice, loudness."""
+    total = duration(video)
+    vf = []
+    if look:
+        vf.append(look)
+    if ass_file is not None:
+        path = str(ass_file).replace("\\", "/").replace(":", r"\:").replace("'", r"\'")
+        vf.append(f"subtitles='{path}'")
+    if progress_bar:
+        vf.append(f"drawbox=x=0:y=0:w='iw*t/{total:.3f}':h=6:color=white@0.85:t=fill")
+    args = ["-i", str(video)]
+    if music is not None:
+        args += ["-stream_loop", "-1", "-i", str(music)]
+        fade_at = max(0.0, total - 1.5)
+        audio = (f"[1:a]aresample=44100,aformat=channel_layouts=stereo,volume={music_volume:.3f},"
+                 f"afade=t=out:st={fade_at:.3f}:d=1.5[m];"
+                 f"[0:a]asplit[v1][v2];[m][v1]sidechaincompress=threshold=0.04:ratio=8:attack=15:release=350[duck];"
+                 f"[v2][duck]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11[a]")
+    else:
+        audio = "[0:a]loudnorm=I=-14:TP=-1.5:LRA=11[a]"
+    graph = f"[0:v]{','.join(vf) or 'null'}[v];{audio}"
+    run([*args, "-filter_complex", graph, "-map", "[v]", "-map", "[a]", "-t", f"{total:.3f}",
+         *VCODEC, *ACODEC, "-movflags", "+faststart", str(out)])
     return out
 
 

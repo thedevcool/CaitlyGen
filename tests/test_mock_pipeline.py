@@ -269,3 +269,77 @@ def test_edit_evidence():
     assert "BEFORE: Hello there." in ev and "AFTER: Abeg, look." in ev
     assert "shot changed from product to avatar" in ev and "ADDED line: DM me." in ev
     assert learning.edit_evidence(a, a) == ""
+
+
+def test_director_edit_and_free_reexport(env):
+    tmp, client, worker = env
+    from caitlygen import db
+    from caitlygen.pipeline import edit, media
+    from caitlygen.pipeline.steps import job_dir
+
+    files = [("avatar", ("me.mp4", (tmp / "me.mp4").read_bytes())),
+             ("products", ("p0.png", (tmp / "p0.png").read_bytes()))]
+    r = client.post("/jobs", files=files, data={"brief": "Shea butter ad.", "target_seconds": "15"}, follow_redirects=False)
+    job_id = r.headers["location"].rsplit("/", 1)[1]
+    job = _run_until(worker, "review", db, job_id)
+    assert job["data"]["edit"]["hook_title"] == "Wait for it" and job["data"]["edit"]["cta_text"] == "Link below"
+    page = client.get(f"/jobs/{job_id}")
+    assert "Director" in page.text and "Punch-in zooms" in page.text
+
+    # The director edits in plain words.
+    n_lines = len(job["data"]["script"]["segments"])
+    r = client.post(f"/jobs/{job_id}/director", data={"message": "Make it shorter, karaoke captions and a warm look"})
+    assert r.status_code == 200, r.text
+    assert "karaoke" in r.json()["reply"] and r.json()["render"] is False
+    job = db.get_job(job_id)
+    assert job["data"]["edit"]["caption_style"] == "karaoke" and job["data"]["edit"]["look"] == "warm"
+    assert len(job["data"]["script"]["segments"]) == n_lines - 1
+    assert job["status"] == "review" and job["data"]["director_log"][-1]["you"].startswith("Make it shorter")
+
+    # Music, every CapCut-style option on, then "render it" through the director.
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=3",
+                    str(tmp / "song.mp3")], check=True)
+    client.post(f"/jobs/{job_id}/music", files={"music": ("My Song.mp3", (tmp / "song.mp3").read_bytes())})
+    segs = db.get_job(job_id)["data"]["script"]["segments"]
+    plan = {**job["data"]["edit"], "flash_cuts": True, "punch_ins": True, "progress_bar": True, "pace": "brisk",
+            "caption_position": "middle", "music_volume": 0.3}
+    client.post(f"/jobs/{job_id}/script", data={"script_json": json.dumps({"segments": segs}),
+                                                 "edit_json": json.dumps(plan), "action": "save"})
+    r = client.post(f"/jobs/{job_id}/director", data={"message": "Looks good, render it"})
+    assert r.json()["render"] is True
+    job = _run_until(worker, "done", db, job_id)
+    assert job["status"] == "done", job["error"]
+    out = Path(job["data"]["output"])
+    assert media.has_audio(out) and job["data"]["edit"]["pace"] == "brisk"
+    assert "My Song" in client.get(f"/jobs/{job_id}").text
+
+    # Re-export with only edit changes: nothing to pay for, voice and lips are reused.
+    job = db.get_job(job_id)
+    style_only = {**job["data"]["edit"], "caption_style": "boxed", "look": "mono"}
+    est = edit.estimate(job, job["data"]["script"], edit.normalize(style_only), job_dir(job_id))
+    assert est["total"] == 0, est
+    r = client.post(f"/api/jobs/{job_id}/estimate", json={"segments": job["data"]["script"]["segments"], "edit": style_only})
+    assert r.json()["total"] == 0
+    # Changing a line means that line's voice (and the lips) must be made again.
+    changed = [dict(s) for s in job["data"]["script"]["segments"]]
+    changed[0]["say"] = "Completely new opening line here."
+    est = edit.estimate(job, {"segments": changed}, job["data"]["edit"], job_dir(job_id))
+    assert est["voice"] > 0 and est["avatar"] > 0
+    voices_before = len(list((job_dir(job_id) / "cache").glob("voice_*.wav")))
+    client.post(f"/jobs/{job_id}/script", data={"script_json": json.dumps({"segments": job["data"]["script"]["segments"]}),
+                                                 "edit_json": json.dumps(style_only), "action": "approve"})
+    job = _run_until(worker, "done", db, job_id)
+    assert job["status"] == "done" and job["data"]["edit"]["caption_style"] == "boxed"
+    assert len(list((job_dir(job_id) / "cache").glob("voice_*.wav"))) == voices_before
+
+
+def test_caption_styles(tmp_path):
+    from caitlygen.pipeline import captions
+
+    for style in ("pop", "karaoke", "clean", "boxed", "none"):
+        out = captions.build_ass([("Hello there friend, look at this.", 3.0), ("Order now.", 1.5)], tmp_path / f"{style}.ass",
+                                 style, "middle", "Dry skin?", "Order on IG")
+        text = out.read_text()
+        assert "Dry skin?" in text and "Order on IG" in text
+        assert ("\\kf" in text) == (style == "karaoke")
+        assert ("Style: Cap" in text)

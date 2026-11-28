@@ -7,6 +7,7 @@ import logging
 import os
 import secrets
 import shutil
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -19,8 +20,8 @@ from fastapi.templating import Jinja2Templates
 
 from . import costs, db, learning, worker
 from .config import settings
-from .pipeline import images, media
-from .providers import fal
+from .pipeline import edit, images, media
+from .providers import fal, llm
 from .pipeline.steps import job_dir
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -281,11 +282,16 @@ def _job_or_404(job_id: str) -> dict:
 @app.get("/jobs/{job_id}")
 def job_page(request: Request, job_id: str):
     job = _job_or_404(job_id)
-    est = costs.estimate_render(job["data"]["script"], job["mode"]) if job["data"].get("script") else None
+    script = job["data"].get("script")
+    ed = edit.normalize(job["data"].get("edit"), script) if script else None
+    est = edit.estimate(job, script, ed, job_dir(job_id)) if script else None
     return TEMPLATES.TemplateResponse(request, "job.html", {
         "job": job, "estimate": est, "remaining": costs.balance(), "credit": costs.credit(),
         "n_products": len(job["data"].get("products", [])), "mock": settings.mock,
-        "prices": dataclasses.asdict(settings.prices),
+        "prices": dataclasses.asdict(settings.prices), "ed": ed,
+        "opts": {"caption_style": edit.CAPTION_STYLES, "caption_position": edit.POSITIONS,
+                 "look": {k: v[0] for k, v in edit.LOOKS.items()}, "pace": {k: v[0] for k, v in edit.PACES.items()}},
+        "music_name": Path(job["data"]["music"]).name.split("_", 1)[-1] if job["data"].get("music") else "",
     })
 
 
@@ -296,39 +302,110 @@ def job_status(job_id: str):
                          "spent_usd": job["spent_usd"]})
 
 
+def _clean_segments(raw: list, n_products: int) -> list[dict]:
+    segs = []
+    for s in raw:
+        visual = "product" if s.get("visual") == "product" else "avatar"
+        seg = {"visual": visual, "product_index": int(s.get("product_index") or 0),
+               "say": str(s.get("say", "")).strip()[:600]}
+        if seg["visual"] == "product" and not 0 <= seg["product_index"] < n_products:
+            seg["visual"], seg["product_index"] = "avatar", 0
+        if seg["say"]:
+            segs.append(seg)
+    return segs
+
+
+def _store_plan(job: dict, segments: list[dict], edit_plan: dict | None, render: bool) -> dict:
+    """Save script + edit; on render, learn from what changed and queue it."""
+    data = job["data"]
+    data["script"] = {**data.get("script", {}), "segments": segments}
+    data["edit"] = edit.normalize(edit_plan if edit_plan is not None else data.get("edit"), data["script"])
+    est = edit.estimate(job, data["script"], data["edit"], job_dir(job["id"]))
+    status = job["status"] if job["status"] in ("review", "done") else "review"
+    if render:
+        status = "queued"
+        if data.get("draft_script"):
+            evidence = learning.edit_evidence(data["draft_script"], data["script"])
+            if evidence:
+                learning.enqueue(job["id"], "edit", evidence)
+            data["draft_script"] = data["script"]
+    db.update_job(job["id"], data=data, estimate_usd=est["total"], status=status, error="")
+    return est
+
+
 @app.post("/jobs/{job_id}/script")
-def save_script(job_id: str, script_json: str = Form(...), action: str = Form("approve")):
+def save_script(job_id: str, script_json: str = Form(...), edit_json: str = Form(""), action: str = Form("approve")):
     job = _job_or_404(job_id)
     if job["status"] not in ("review", "failed", "done"):
         raise HTTPException(409, "This job is busy.")
     try:
-        script = json.loads(script_json)
-        segs = []
-        for s in script["segments"]:
-            visual = "product" if s.get("visual") == "product" else "avatar"
-            segs.append({"visual": visual, "product_index": int(s.get("product_index") or 0),
-                         "say": str(s.get("say", "")).strip()[:600]})
-        script["segments"] = [s for s in segs if s["say"]]
-    except (ValueError, KeyError, TypeError):
+        segs = _clean_segments(json.loads(script_json)["segments"], len(job["data"].get("products", [])))
+        plan = json.loads(edit_json) if edit_json.strip() else None
+    except (ValueError, KeyError, TypeError, AttributeError):
         raise HTTPException(400, "Could not read the edited script.")
-    if not script["segments"]:
+    if not segs:
         raise HTTPException(400, "The script needs at least one line.")
-    n = len(job["data"].get("products", []))
-    for s in script["segments"]:
-        if s["visual"] == "product" and not 0 <= s["product_index"] < n:
-            s["visual"], s["product_index"] = "avatar", 0
-    data = job["data"]
-    data["script"] = {**data.get("script", {}), **script}
-    est = costs.estimate_render(data["script"], job["mode"])
-    status = "queued" if action == "approve" else "review"
-    if action == "approve" and data.get("draft_script"):
-        # Learn from what you changed, then treat this version as the new baseline.
-        evidence = learning.edit_evidence(data["draft_script"], data["script"])
-        if evidence:
-            learning.enqueue(job_id, "edit", evidence)
-        data["draft_script"] = data["script"]
-    db.update_job(job_id, data=data, estimate_usd=est["total"], status=status, error="")
+    _store_plan(job, segs, plan, render=(action == "approve"))
     return RedirectResponse(f"/jobs/{job_id}", status_code=303)
+
+
+@app.post("/api/jobs/{job_id}/estimate")
+async def live_estimate(job_id: str, request: Request):
+    """Cost of rendering the plan on screen right now, counting what's already cached."""
+    job = _job_or_404(job_id)
+    try:
+        body = await request.json()
+        segs = _clean_segments(body.get("segments", []), len(job["data"].get("products", [])))
+        plan = edit.normalize(body.get("edit"), job["data"].get("script"))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(400, "Bad plan.")
+    return JSONResponse(edit.estimate(job, {"segments": segs}, plan, job_dir(job_id)))
+
+
+@app.post("/jobs/{job_id}/director")
+def director(job_id: str, message: str = Form(...)):
+    """Plain-words editing: the director changes the script and edit, and can start the render."""
+    job = _job_or_404(job_id)
+    if job["status"] not in ("review", "failed", "done"):
+        raise HTTPException(409, "The director can step in once the script is written and nothing is rendering.")
+    message = message.strip()[:600]
+    if not message:
+        raise HTTPException(400, "Tell the director what you want.")
+    data = job["data"]
+    plan = edit.normalize(data.get("edit"), data.get("script"))
+    costs.check(settings.prices.director_per_call, "Asking the director")
+    try:
+        take = llm.direct(message, data.get("brief_used") or job["brief"], data["script"]["segments"], plan,
+                          data.get("product_labels") or [], learning.prompt_block(job_id)[0],
+                          data.get("director_log"))
+    except Exception as e:
+        raise HTTPException(502, f"The director couldn't do that: {e}")
+    costs.charge(job_id, "director", settings.prices.director_per_call)
+    segs = _clean_segments([s.model_dump() for s in take.segments], len(data.get("products", [])))
+    if not segs:
+        raise HTTPException(502, "The director returned an empty script; nothing was changed.")
+    data.setdefault("director_log", []).append({"you": message, "director": take.reply, "at": time.time()})
+    data["director_log"] = data["director_log"][-20:]
+    est = _store_plan(job, segs, take.edit.model_dump(), render=take.render_now)
+    return JSONResponse({"reply": take.reply, "render": take.render_now, "estimate": est})
+
+
+@app.post("/jobs/{job_id}/music")
+def job_music(job_id: str, music: UploadFile | None = File(default=None), remove: bool = Form(False)):
+    job = _job_or_404(job_id)
+    data = job["data"]
+    if remove:
+        data.pop("music", None)
+    elif _has_file(music):
+        saved = _save(music, job_dir(job_id) / "in" / f"music_{secrets.token_hex(3)}")
+        if not media.has_audio(saved):
+            raise HTTPException(400, "That file has no audio track.")
+        safe = "".join(c for c in Path(music.filename or "track").stem if c.isalnum() or c in " -_")[:40] or "track"
+        named = saved.with_name(f"music_{secrets.token_hex(3)}_{safe}{saved.suffix}")
+        saved.rename(named)
+        data["music"] = str(named)
+    db.update_job(job_id, data=data)
+    return RedirectResponse(f"/jobs/{job_id}#edit", status_code=303)
 
 
 def _count(v: str) -> int | None:
