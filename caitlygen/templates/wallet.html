@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}CaitlyGen · Credit{% endblock %}
+{% block body %}
+{% set share = (remaining / credit * 100) if credit > 0 else 0 %}
+<div class="card">
+  <p class="muted" style="margin:0">Credit left</p>
+  <div class="big">${{ '%.2f' % remaining }}</div>
+  <div class="bar{{ ' low' if share < 25 }}" style="height:8px;margin:10px 0"><i style="width:{{ [[share, 0]|max, 100]|min }}%"></i></div>
+  <p class="muted">${{ '%.2f' % spent }} spent of ${{ '%.2f' % credit }} paid in. You get an email with the balance after every video, and when you drop below 50%, 25% and 10%. Nothing paid runs once the balance can't cover it.</p>
+</div>
+
+<div class="card">
+  <h2>Add credit</h2>
+  <p class="muted">Top up on fal.ai (voice and lip-sync) and console.anthropic.com (scripts), then record the total here.</p>
+  <form method="post" action="/wallet" class="row">
+    <input type="hidden" name="action" value="topup">
+    <input type="number" name="usd" min="0.01" step="0.01" placeholder="10.00" required>
+    <input type="text" name="note" placeholder="Note (optional)" style="width:100%;font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px">
+    <button style="flex:0 0 auto">Add</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Correct the balance</h2>
+  <p class="muted">CaitlyGen tracks spend from list prices. If the providers' dashboards show a different total left, enter it here to match.</p>
+  <form method="post" action="/wallet" class="row">
+    <input type="hidden" name="action" value="set">
+    <input type="number" name="usd" min="0" step="0.01" placeholder="{{ '%.2f' % remaining }}" required>
+    <button class="ghost" style="flex:0 0 auto">Set balance</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Spending</h2>
+  {% if charges %}
+  <table>
+    {% for c in charges %}
+    <tr><td><a href="/jobs/{{ c.job_id }}">{{ c.step }}</a></td><td class="num">−${{ '%.3f' % c.usd }}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">Nothing spent yet.</p>{% endif %}
+  {% if topups %}
+  <h2 style="margin-top:20px">Credit added</h2>
+  <table>
+    {% for t in topups %}
+    <tr><td>{{ t.note }}</td><td class="num">{{ '+' if t.usd >= 0 else '−' }}${{ '%.2f' % (t.usd|abs) }}</td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+</div>
+{% endblock %}

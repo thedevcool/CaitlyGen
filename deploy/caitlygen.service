@@ -1,0 +1,32 @@
+# systemd service for CaitlyGen on a small shared server.
+# Install:
+#   sudo cp deploy/caitlygen.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now caitlygen
+# Logs: journalctl -u caitlygen -f
+#
+# Edit User= and the paths if you did not install to /opt/caitlygen.
+
+[Unit]
+Description=CaitlyGen
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=caitlygen
+WorkingDirectory=/opt/caitlygen
+# Settings and keys are read by CaitlyGen itself from /opt/caitlygen/.env.
+# Local port only; nginx or Caddy in front gives it a domain and HTTPS.
+# Pick a port the other apps on the server are not using.
+ExecStart=/opt/caitlygen/.venv/bin/uvicorn caitlygen.app:app --host 127.0.0.1 --port 8100 --workers 1
+Restart=on-failure
+RestartSec=5
+
+# Be a polite neighbour: the other apps on this server get the CPU first,
+# and CaitlyGen cannot eat all the memory.
+Nice=10
+CPUWeight=30
+MemoryHigh=600M
+MemoryMax=900M
+
+[Install]
+WantedBy=multi-user.target

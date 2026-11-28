@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="card">
+  <h1>New video</h1>
+  <p class="muted">Upload yourself (a short video gives the most realistic result and costs less) or a photo, add your product photos, then say or type roughly what you want. You'll get the script to edit before anything is rendered.</p>
+  <form id="f" method="post" action="/jobs" enctype="multipart/form-data">
+    <label>You: a video (10–60s, talking to camera) or a photo</label>
+    <input type="file" name="avatar" accept="video/*,image/*" required>
+
+    <label>Product photos (up to 6)</label>
+    <input type="file" name="products" accept="image/*" multiple>
+
+    <label>What do you want? Type it, record it, or both</label>
+    <textarea name="brief" placeholder="e.g. 30s ad for my shea butter. Target: women 20–35 with dry skin. Mention it's handmade, no fragrance. End with 'order on Instagram'."></textarea>
+    <div class="row" style="margin-top:8px">
+      <button type="button" class="rec" id="rec">● Record voice note</button>
+      <span class="muted" id="recinfo">or attach one:</span>
+      <input type="file" name="narration" id="narration" accept="audio/*,video/*">
+    </div>
+
+    <div class="row">
+      <div>
+        <label>Length</label>
+        <select name="target_seconds">
+          <option value="15">15 seconds</option>
+          <option value="30" selected>30 seconds</option>
+          <option value="45">45 seconds</option>
+        </select>
+      </div>
+      <div>
+        <label>Voice sample (optional)</label>
+        <input type="file" name="voice_sample" accept="audio/*">
+      </div>
+    </div>
+    <p class="muted">With a video, your voice is cloned from it. With a photo, add a voice sample, or a stock voice is used.</p>
+
+    <label class="check"><input type="checkbox" name="captions" value="true" checked> Burned-in captions</label>
+    <label class="check"><input type="checkbox" name="auto_approve" value="true"> Skip script review and render straight away</label>
+    <p style="margin-top:16px"><button id="go">Write my script</button></p>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Your videos</h2>
+  {% if jobs %}
+  <ul class="jobs">
+    {% for j in jobs %}
+    <li>
+      <a href="/jobs/{{ j.id }}">{{ (j.data.script.title if j.data.script else j.brief) or 'Untitled' }}</a>
+      <span><span class="status {{ j.status }}">{{ j.status }}</span> <span class="muted">${{ '%.2f' % j.spent_usd }}</span></span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="muted">Nothing yet.</p>{% endif %}
+</div>
+
+<script>
+const btn = document.getElementById('rec'), info = document.getElementById('recinfo'), input = document.getElementById('narration');
+let rec = null, chunks = [];
+btn.onclick = async () => {
+  if (rec && rec.state === 'recording') { rec.stop(); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    rec = new MediaRecorder(stream); chunks = [];
+    rec.ondataavailable = e => chunks.push(e.data);
+    rec.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      const type = rec.mimeType || 'audio/webm';
+      const file = new File([new Blob(chunks, { type })], 'voice-note.' + (type.includes('mp4') ? 'm4a' : 'webm'), { type });
+      const dt = new DataTransfer(); dt.items.add(file); input.files = dt.files;
+      btn.classList.remove('on'); btn.textContent = '● Record again'; info.textContent = 'Voice note attached ✓';
+    };
+    rec.start(); btn.classList.add('on'); btn.textContent = '■ Stop'; info.textContent = 'Recording…';
+  } catch (e) { info.textContent = 'Microphone not available; attach a file instead.'; }
+};
+document.getElementById('f').onsubmit = () => { const g = document.getElementById('go'); g.disabled = true; g.textContent = 'Uploading…'; };
+</script>
+{% endblock %}

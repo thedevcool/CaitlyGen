@@ -1,0 +1,156 @@
+"""Tiny SQLite store for jobs and the spend ledger."""
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+import time
+import uuid
+from datetime import datetime, timezone
+from typing import Any
+
+from .config import settings
+
+_lock = threading.Lock()
+_DB = settings.data_dir / "caitlygen.sqlite3"
+
+# Job lifecycle:
+# new -> scripting -> review -> queued -> rendering -> done
+#                                   any step can go -> failed
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS jobs (
+    id TEXT PRIMARY KEY,
+    created REAL NOT NULL,
+    status TEXT NOT NULL,
+    mode TEXT NOT NULL,            -- 'video' (digital twin) or 'photo'
+    brief TEXT NOT NULL DEFAULT '',
+    data TEXT NOT NULL DEFAULT '{}', -- JSON: inputs, script, outputs
+    error TEXT NOT NULL DEFAULT '',
+    estimate_usd REAL NOT NULL DEFAULT 0,
+    spent_usd REAL NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS credits (       -- money you prepaid (top-ups)
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at REAL NOT NULL,
+    usd REAL NOT NULL,
+    note TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS ledger (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at REAL NOT NULL,
+    month TEXT NOT NULL,
+    job_id TEXT NOT NULL,
+    step TEXT NOT NULL,
+    usd REAL NOT NULL
+);
+"""
+
+
+def _conn() -> sqlite3.Connection:
+    c = sqlite3.connect(_DB, check_same_thread=False)
+    c.row_factory = sqlite3.Row
+    return c
+
+
+with _conn() as _c:
+    _c.executescript(SCHEMA)
+
+
+def _month() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m")
+
+
+def _row(r: sqlite3.Row | None) -> dict[str, Any] | None:
+    if r is None:
+        return None
+    d = dict(r)
+    d["data"] = json.loads(d["data"])
+    return d
+
+
+def create_job(mode: str, brief: str, data: dict[str, Any], status: str = "new") -> str:
+    job_id = uuid.uuid4().hex[:12]
+    with _lock, _conn() as c:
+        c.execute(
+            "INSERT INTO jobs (id, created, status, mode, brief, data) VALUES (?,?,?,?,?,?)",
+            (job_id, time.time(), status, mode, brief, json.dumps(data)),
+        )
+    return job_id
+
+
+def get_job(job_id: str) -> dict[str, Any] | None:
+    with _conn() as c:
+        return _row(c.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone())
+
+
+def list_jobs(limit: int = 50) -> list[dict[str, Any]]:
+    with _conn() as c:
+        rows = c.execute("SELECT * FROM jobs ORDER BY created DESC LIMIT ?", (limit,)).fetchall()
+    return [_row(r) for r in rows]  # type: ignore[misc]
+
+
+def update_job(job_id: str, **fields: Any) -> None:
+    if "data" in fields:
+        fields["data"] = json.dumps(fields["data"])
+    cols = ", ".join(f"{k}=?" for k in fields)
+    with _lock, _conn() as c:
+        c.execute(f"UPDATE jobs SET {cols} WHERE id=?", (*fields.values(), job_id))
+
+
+def claim_next(status_from: str, status_to: str) -> dict[str, Any] | None:
+    """Atomically move the oldest job in one status to another and return it."""
+    with _lock, _conn() as c:
+        r = c.execute(
+            "SELECT id FROM jobs WHERE status=? ORDER BY created LIMIT 1", (status_from,)
+        ).fetchone()
+        if r is None:
+            return None
+        c.execute("UPDATE jobs SET status=? WHERE id=?", (status_to, r["id"]))
+    return get_job(r["id"])
+
+
+def record_spend(job_id: str, step: str, usd: float) -> None:
+    if usd <= 0:
+        return
+    with _lock, _conn() as c:
+        c.execute(
+            "INSERT INTO ledger (at, month, job_id, step, usd) VALUES (?,?,?,?,?)",
+            (time.time(), _month(), job_id, step, usd),
+        )
+        c.execute("UPDATE jobs SET spent_usd = spent_usd + ? WHERE id=?", (usd, job_id))
+
+
+def month_spend() -> float:
+    with _conn() as c:
+        r = c.execute("SELECT COALESCE(SUM(usd),0) s FROM ledger WHERE month=?", (_month(),)).fetchone()
+    return float(r["s"])
+
+
+def total_spent() -> float:
+    with _conn() as c:
+        return float(c.execute("SELECT COALESCE(SUM(usd),0) s FROM ledger").fetchone()["s"])
+
+
+def total_credit() -> float:
+    with _conn() as c:
+        return float(c.execute("SELECT COALESCE(SUM(usd),0) s FROM credits").fetchone()["s"])
+
+
+def has_credits() -> bool:
+    with _conn() as c:
+        return c.execute("SELECT 1 FROM credits LIMIT 1").fetchone() is not None
+
+
+def add_credit(usd: float, note: str = "") -> None:
+    with _lock, _conn() as c:
+        c.execute("INSERT INTO credits (at, usd, note) VALUES (?,?,?)", (time.time(), usd, note))
+
+
+def credit_history(limit: int = 20) -> list[dict[str, Any]]:
+    with _conn() as c:
+        return [dict(r) for r in c.execute("SELECT * FROM credits ORDER BY at DESC LIMIT ?", (limit,))]
+
+
+def spend_history(limit: int = 40) -> list[dict[str, Any]]:
+    with _conn() as c:
+        return [dict(r) for r in c.execute("SELECT * FROM ledger ORDER BY at DESC LIMIT ?", (limit,))]

@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}CaitlyGen · {{ job.data.script.title if job.data.script else 'Job' }}{% endblock %}
+{% block body %}
+{% set s = job.status %}
+<div class="card">
+  <div class="row" style="justify-content:space-between">
+    <h1 style="flex:1 1 auto">{{ job.data.script.title if job.data.script else 'Working on it' }}</h1>
+    <span class="status {{ s }}" style="flex:0 0 auto">{{ s }}</span>
+  </div>
+  <p class="muted">{{ 'Your video (lip-synced digital twin)' if job.mode == 'video' else 'Photo avatar' }} · spent ${{ '%.2f' % job.spent_usd }}{% if estimate and s in ('review','queued','rendering') %} · render estimate ${{ '%.2f' % estimate.total }}{% endif %}</p>
+  {% if s in ('uploading', 'new', 'scripting') %}
+    <p>Writing your script… this page refreshes itself.</p>
+  {% elif s in ('queued', 'rendering') %}
+    <p>Rendering. You can close this tab; you'll get an email when it's done.</p>
+  {% elif s == 'failed' %}
+    <p class="err">{{ job.error }}</p>
+  {% endif %}
+</div>
+
+{% if s == 'done' %}
+<div class="card">
+  <video src="/files/{{ job.id }}/final.mp4" poster="/files/{{ job.id }}/thumb.jpg" controls playsinline></video>
+  <p style="margin-top:14px"><a class="btn" href="/files/{{ job.id }}/final.mp4?download=true">Download MP4</a>
+  <span class="muted">{{ job.data.seconds }}s</span></p>
+</div>
+{% endif %}
+
+{% if job.data.script and s in ('review', 'failed', 'done') %}
+<div class="card">
+  <h2>{{ 'Edit the script' if s == 'review' else 'Change the script and render again' }}</h2>
+  <p class="muted">{{ job.data.script.angle }}</p>
+  <div id="segs"></div>
+  <p><button type="button" class="ghost" id="add">+ Add line</button></p>
+  <form method="post" action="/jobs/{{ job.id }}/script" id="sf">
+    <input type="hidden" name="script_json" id="sj">
+    <div class="row">
+      <button name="action" value="approve" style="flex:0 0 auto">Approve &amp; render</button>
+      <button name="action" value="save" class="ghost" style="flex:0 0 auto">Save draft</button>
+      <span class="muted" id="est"></span>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Start the script over</h2>
+  <form method="post" action="/jobs/{{ job.id }}/rewrite">
+    <textarea name="brief">{{ job.brief }}</textarea>
+    <p><button class="ghost">Rewrite script (~$0.10)</button></p>
+  </form>
+</div>
+
+<script>
+const N_PRODUCTS = {{ n_products }};
+const MODE = {{ job.mode | tojson }};
+let segs = {{ job.data.script.segments | tojson }};
+const box = document.getElementById('segs');
+function render() {
+  box.innerHTML = '';
+  segs.forEach((seg, i) => {
+    const el = document.createElement('div'); el.className = 'seg';
+    let opts = '<option value="avatar">You on camera</option>';
+    for (let p = 0; p < N_PRODUCTS; p++) opts += `<option value="product:${p}">Product photo ${p + 1}</option>`;
+    el.innerHTML = `<div class="row"><select>${opts}</select>
+      <span class="muted" style="flex:1 1 auto">~${Math.max(1, Math.round(seg.say.split(/\s+/).filter(Boolean).length / 2.6))}s</span>
+      <button type="button" class="ghost" data-up style="flex:0 0 auto">↑</button>
+      <button type="button" class="ghost" data-del style="flex:0 0 auto">✕</button></div>
+      <textarea></textarea>`;
+    const sel = el.querySelector('select'), ta = el.querySelector('textarea');
+    sel.value = seg.visual === 'product' ? `product:${seg.product_index}` : 'avatar';
+    ta.value = seg.say;
+    sel.onchange = () => { const [v, p] = sel.value.split(':'); seg.visual = v; seg.product_index = +(p || 0); est(); };
+    ta.oninput = () => { seg.say = ta.value; est(); };
+    el.querySelector('[data-del]').onclick = () => { segs.splice(i, 1); render(); };
+    el.querySelector('[data-up]').onclick = () => { if (i) { [segs[i - 1], segs[i]] = [segs[i], segs[i - 1]]; render(); } };
+    box.appendChild(el);
+  });
+  est();
+}
+function est() {
+  const words = s => s.split(/\s+/).filter(Boolean).length;
+  const all = segs.reduce((a, s) => a + words(s.say), 0), talk = segs.filter(s => s.visual === 'avatar').reduce((a, s) => a + words(s.say) / 2.6, 0);
+  const chars = segs.reduce((a, s) => a + s.say.length, 0);
+  const P = {{ prices | tojson }};
+  const avatar = MODE === 'video' ? P.lipsync_flat_upto_40s + Math.max(0, talk - 40) * P.lipsync_per_sec_over_40 : talk * P.photo_avatar_per_sec;
+  document.getElementById('est').textContent = `~${Math.round(all / 2.6)}s video · ~$${(avatar + chars / 1000 * P.tts_per_1k_chars).toFixed(2)} to render`;
+}
+document.getElementById('add').onclick = () => { segs.push({ visual: 'avatar', product_index: 0, say: '' }); render(); };
+document.getElementById('sf').onsubmit = () => { document.getElementById('sj').value = JSON.stringify({ segments: segs }); };
+render();
+</script>
+{% endif %}
+
+{% if s in ('uploading', 'new', 'scripting', 'queued', 'rendering') %}
+<script>
+setInterval(async () => {
+  const r = await fetch('/api/jobs/{{ job.id }}'); const j = await r.json();
+  if (j.status !== {{ s | tojson }}) location.reload();
+}, 4000);
+</script>
+{% endif %}
+{% endblock %}
