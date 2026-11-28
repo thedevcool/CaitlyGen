@@ -40,6 +40,9 @@ class Models:
     lipsync_video: str = os.getenv("CG_MODEL_LIPSYNC", "fal-ai/latentsync")
     photo_avatar: str = os.getenv("CG_MODEL_PHOTO_AVATAR", "fal-ai/infinitalk")
     llm: str = os.getenv("CG_MODEL_LLM", "claude-opus-5-5")
+    image_fast: str = os.getenv("CG_MODEL_IMAGE_FAST", "fal-ai/flux/schnell")      # drafts
+    image_best: str = os.getenv("CG_MODEL_IMAGE_BEST", "fal-ai/nano-banana")       # realistic stills
+    image_edit: str = os.getenv("CG_MODEL_IMAGE_EDIT", "fal-ai/nano-banana/edit")  # scenes, clean-ups
 
 
 @dataclass(frozen=True)
@@ -47,6 +50,10 @@ class Prices:
     """USD list prices used for estimates and the spend ledger. Check fal.ai/pricing."""
 
     llm_per_call: float = float(os.getenv("CG_PRICE_LLM_CALL", "0.10"))
+    research_per_call: float = float(os.getenv("CG_PRICE_RESEARCH", "0.20"))  # web searches + reading
+    image_fast: float = float(os.getenv("CG_PRICE_IMAGE_FAST", "0.003"))
+    image_best: float = float(os.getenv("CG_PRICE_IMAGE_BEST", "0.04"))
+    image_edit: float = float(os.getenv("CG_PRICE_IMAGE_EDIT", "0.04"))
     transcribe_per_call: float = float(os.getenv("CG_PRICE_TRANSCRIBE", "0.02"))
     tts_per_1k_chars: float = float(os.getenv("CG_PRICE_TTS_1K", "0.05"))
     lipsync_flat_upto_40s: float = float(os.getenv("CG_PRICE_LIPSYNC_FLAT", "0.20"))

@@ -11,26 +11,36 @@
 
 <form id="f" method="post" action="/jobs" enctype="multipart/form-data" class="composer fade fade-2">
   <!-- You -->
-  <label class="drop portrait" id="you">
-    <input type="file" name="avatar" accept="video/*,image/*" required>
+  <label class="drop portrait{{ ' has' if picked_me }}" id="you">
+    {% if picked_me %}<img class="preview" src="/images/{{ picked_me }}.jpg" alt="">{% endif %}
+    <input type="file" name="avatar" accept="video/*,image/*">
+    <input type="hidden" name="avatar_image" id="avatar-image" value="{{ picked_me }}">
     <div class="hint">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 10l4.5-2.6v9.2L15 14"/><rect x="3" y="6" width="12" height="12" rx="3"/></svg>
       <b>Add yourself</b>
       <span>A 10–60s video talking to camera looks most real and costs least. A photo works too.</span>
+      <a href="/images" class="linkish" style="pointer-events:auto;position:relative;z-index:2">or make a presenter in Images</a>
     </div>
     <span class="swap">Tap to change</span>
   </label>
 
   <div class="panel" style="display:grid;gap:0">
     <div>
-      <span class="field-label">Products</span>
+      <div style="display:flex;justify-content:space-between;align-items:baseline">
+        <span class="field-label">Products</span>
+        <a href="/images" class="linkish small">From your gallery</a>
+      </div>
       <div class="thumbs" id="thumbs">
+        {% for pid in picked_products %}
+        <div class="thumb picked-from-gallery" data-gallery="{{ pid }}"><img src="/images/{{ pid }}.jpg" alt=""><button type="button" aria-label="Remove">✕</button></div>
+        {% endfor %}
         <label class="thumb add" title="Add product photos">
           <input type="file" id="product-picker" accept="image/*" multiple>
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
         </label>
       </div>
       <input type="file" name="products" id="products" multiple hidden>
+      <input type="hidden" name="product_images" id="product-images" value="{{ picked_products | join(',') }}">
     </div>
 
     <hr class="hr">
@@ -59,6 +69,14 @@
       <label class="switch">
         <span class="txt">Captions<small>Bold, word-by-word, burned in</small></span>
         <input type="checkbox" name="captions" value="true" checked><span class="knob"></span>
+      </label>
+      <label class="switch">
+        <span class="txt">Research it online<small>Search the web for facts, reviews and angles · about $0.20</small></span>
+        <input type="checkbox" name="research" value="true" checked><span class="knob"></span>
+      </label>
+      <label class="switch">
+        <span class="txt">AI scene shots<small>Two lifestyle shots of your product to cut to · about $0.08</small></span>
+        <input type="checkbox" name="scenes" value="true"><span class="knob"></span>
       </label>
       <label class="switch">
         <span class="txt">Render straight away<small>Skip reviewing the script</small></span>
@@ -113,6 +131,7 @@
   youInput.addEventListener('change', () => {
     you.querySelector('.preview')?.remove();
     const file = youInput.files[0]; if (!file) { you.classList.remove('has'); return; }
+    document.getElementById('avatar-image').value = '';
     const url = URL.createObjectURL(file);
     const el = document.createElement(file.type.startsWith('video') ? 'video' : 'img');
     el.className = 'preview'; el.src = url;
@@ -126,6 +145,11 @@
   const picker = document.getElementById('product-picker'), hidden = document.getElementById('products');
   const thumbs = document.getElementById('thumbs'), addTile = thumbs.querySelector('.add');
   let products = [];
+  const galleryIds = document.getElementById('product-images');
+  const galleryPicks = () => galleryIds.value ? galleryIds.value.split(',') : [];
+  thumbs.querySelectorAll('.picked-from-gallery').forEach(t => t.querySelector('button').onclick = () => {
+    galleryIds.value = galleryPicks().filter(x => x !== t.dataset.gallery).join(','); t.remove(); sync();
+  });
   function sync() {
     const dt = new DataTransfer(); products.forEach(f => dt.items.add(f)); hidden.files = dt.files;
     thumbs.querySelectorAll('.thumb:not(.add)').forEach(t => t.remove());
@@ -136,9 +160,9 @@
       t.querySelector('button').onclick = () => { products.splice(i, 1); sync(); };
       thumbs.insertBefore(t, addTile);
     });
-    addTile.style.display = products.length >= 6 ? 'none' : '';
+    addTile.style.display = products.length + galleryPicks().length >= 6 ? 'none' : '';
   }
-  picker.addEventListener('change', () => { products = products.concat([...picker.files]).slice(0, 6); picker.value = ''; sync(); });
+  picker.addEventListener('change', () => { products = products.concat([...picker.files]).slice(0, 6 - galleryPicks().length); picker.value = ''; sync(); });
 
   // --- voice note
   const btn = document.getElementById('rec'), label = document.getElementById('rec-label'), narration = document.getElementById('narration');
@@ -171,7 +195,7 @@
   brief.addEventListener('input', () => { brief.style.height = 'auto'; brief.style.height = Math.max(128, brief.scrollHeight) + 'px'; });
 
   document.getElementById('f').addEventListener('submit', e => {
-    if (!youInput.files.length) { e.preventDefault(); you.classList.add('over'); you.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    if (!youInput.files.length && !document.getElementById('avatar-image').value) { e.preventDefault(); you.classList.add('over'); you.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     if (!brief.value.trim() && !narration.files.length) {
       e.preventDefault(); brief.placeholder = 'Tell me roughly what you want, or record a voice note.'; brief.focus(); return;
     }

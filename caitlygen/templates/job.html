@@ -66,6 +66,19 @@
         {{ editor() }}
       {% endif %}
 
+      {% if job.data.research_notes or job.data.research_error %}
+      <details class="more" style="margin-top:28px">
+        <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>What the research found</summary>
+        <div class="inner panel" style="margin-top:12px">
+          {% if job.data.research_notes %}<p class="research">{{ job.data.research_notes }}</p>{% endif %}
+          {% if job.data.research_error %}<p class="muted small" style="margin:0">Research was skipped: {{ job.data.research_error }}</p>{% endif %}
+          {% if job.data.research_sources %}
+          <div class="sources">{% for src in job.data.research_sources %}<a href="{{ src.url }}" target="_blank" rel="noopener noreferrer">{{ src.title }}</a>{% endfor %}</div>
+          {% endif %}
+        </div>
+      </details>
+      {% endif %}
+
       <details class="more" style="margin-top:28px">
         <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>Start over with a new idea</summary>
         <form class="inner" method="post" action="/jobs/{{ job.id }}/rewrite" style="display:grid;gap:12px">
@@ -99,8 +112,10 @@
   // progress steps
   const steps = document.getElementById('steps');
   const ORDER = ['script', 'voice', 'avatar', 'edit', 'done'];
-  const LABEL = { voice: 'Recording the voice', avatar: 'Syncing the lips', edit: 'Cutting it together', script: 'Writing your script' };
+  const LABEL = { voice: 'Recording the voice', avatar: 'Syncing the lips', edit: 'Cutting it together', script: 'Writing your script',
+                  research: 'Researching it online', scenes: 'Making scene shots' };
   function paint(now) {
+    if (now === 'research' || now === 'scenes') now = 'script';
     const idx = now === 'review' ? 1 : ORDER.indexOf(now);
     steps.querySelectorAll('.s').forEach((el, i) => {
       el.classList.toggle('done', i < idx || now === 'done');
@@ -123,6 +138,7 @@
   {% if script and job.status in ('review', 'failed', 'done') %}
   const N = {{ job.data.products | length }}, MODE = {{ job.mode | tojson }}, P = {{ prices | tojson }}, ID = {{ job.id | tojson }};
   let segs = {{ script.segments | tojson }};
+  const LABELS = {{ (job.data.product_labels or []) | tojson }};
   const lines = document.getElementById('lines'), tl = document.getElementById('timeline');
   const words = t => t.split(/\s+/).filter(Boolean).length;
   const secs = t => Math.max(1, words(t) / 2.6);
@@ -155,7 +171,8 @@
       let shots = `<button type="button" class="shot ${seg.visual === 'avatar' ? 'on' : ''}" data-v="avatar">You</button>`;
       for (let p = 0; p < N; p++) {
         const on = seg.visual === 'product' && seg.product_index === p;
-        shots += `<button type="button" class="shot ${on ? 'on' : ''}" data-v="product" data-p="${p}" title="Product ${p + 1}"><img src="/media/${ID}/product${p}" alt="">${p + 1}</button>`;
+        const ai = (LABELS[p] || '').startsWith('AI');
+        shots += `<button type="button" class="shot ${on ? 'on' : ''}" data-v="product" data-p="${p}" title="${ai ? 'AI scene' : 'Product'} ${p + 1}"><img src="/media/${ID}/product${p}" alt="">${p + 1}${ai ? '<span class="ai">✦</span>' : ''}</button>`;
       }
       el.innerHTML = `<span class="num">${String(i + 1).padStart(2, '0')}</span>
         <div><textarea rows="1" aria-label="Line ${i + 1}">${esc(seg.say)}</textarea>

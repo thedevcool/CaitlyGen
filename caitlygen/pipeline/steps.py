@@ -6,8 +6,8 @@ from pathlib import Path
 
 from .. import costs, db, notify
 from ..config import settings
-from ..providers import fal, llm
-from . import captions, media
+from ..providers import fal, llm, research
+from . import captions, images, media
 
 log = logging.getLogger("caitlygen.steps")
 
@@ -44,17 +44,53 @@ def prepare(job: dict) -> None:
         presenter = avatar
     data["poster"] = str(presenter)
 
+    products = [Path(p) for p in data["products"]]
+    labels = data.setdefault("product_labels", ["real photo"] * len(products))
+
+    # Research the product online (optional; never blocks the script).
+    notes = ""
+    if data.get("research"):
+        db.update_job(jid, stage="research")
+        costs.check(settings.prices.research_per_call, "Researching the product")
+        try:
+            found = research.research_product(brief, products)
+            notes = found.notes
+            data["research_notes"], data["research_sources"] = found.notes, found.sources
+        except Exception as e:  # e.g. web search not enabled for the API key
+            log.warning("Research skipped: %s", e)
+            data["research_error"] = str(e)[:300]
+        costs.charge(jid, "research", settings.prices.research_per_call)
+
+    # AI scene shots of the product, for lifestyle cutaways.
+    if data.get("scenes") and products and not data.get("scenes_done"):
+        db.update_job(jid, stage="scenes")
+        n = min(2, int(data.get("scenes") or 0) or 2)
+        costs.check(n * settings.prices.image_edit, "Making scene shots")
+        for k, prompt in enumerate(images.scene_prompts(brief)[:n]):
+            out = d / "in" / f"scene{k}.jpg"
+            try:
+                fal.edit_image(prompt, products[:2], out)
+            except Exception as e:
+                log.warning("Scene %d failed: %s", k, e)
+                continue
+            costs.charge(jid, "scene", settings.prices.image_edit)
+            data["products"].append(str(out))
+            labels.append("AI scene shot")
+        data["scenes_done"] = True
+        products = [Path(p) for p in data["products"]]
+
+    db.update_job(jid, stage="script")
     costs.check(settings.prices.llm_per_call, "Writing the script")
-    script = llm.write_script(brief, [Path(p) for p in data["products"]], presenter, data["target_seconds"])
+    script = llm.write_script(brief, products, presenter, data["target_seconds"], notes, labels)
     costs.charge(jid, "script", settings.prices.llm_per_call)
 
     data["script"] = script.model_dump()
     data["brief_used"] = brief
     est = costs.estimate_render(data["script"], job["mode"])
     if data.get("auto_approve"):
-        db.update_job(jid, status="queued", data=data, estimate_usd=est["total"])
+        db.update_job(jid, status="queued", data=data, estimate_usd=est["total"], stage="")
         return
-    db.update_job(jid, status="review", data=data, estimate_usd=est["total"])
+    db.update_job(jid, status="review", data=data, estimate_usd=est["total"], stage="")
     if settings.email_on_script_ready:
         notify.send("CaitlyGen: your script is ready to review",
                     f"\"{script.title}\" is ready. Edit or approve it here:\n{notify.job_link(jid)}\n\n"

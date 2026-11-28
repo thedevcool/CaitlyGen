@@ -48,7 +48,8 @@
     {% if charges %}
     <div class="rows">
       {% for c in charges %}
-      <div class="row-item"><a href="/jobs/{{ c.job_id }}">{{ {'script':'Script','transcribe':'Voice note','voice':'Voice','avatar':'Lip-sync'}.get(c.step, c.step) }}</a><span class="amt">−${{ '%.3f' % c.usd }}</span></div>
+      {% set name = {'script':'Script','transcribe':'Voice note','voice':'Voice','avatar':'Lip-sync','research':'Online research','scene':'Scene shot','image':'Image'}.get(c.step, c.step) %}
+      <div class="row-item"><a href="{{ '/images' if c.job_id.startswith('image:') else '/jobs/' ~ c.job_id }}">{{ name }}</a><span class="amt">−${{ '%.3f' % c.usd }}</span></div>
       {% endfor %}
     </div>
     {% else %}<p class="faint" style="margin:0">Nothing spent yet.</p>{% endif %}

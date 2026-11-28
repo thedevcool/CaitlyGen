@@ -47,14 +47,21 @@ def test_full_flow(env, avatar_name):
              ("products", ("p1.jpg", (tmp / "p1.jpg").read_bytes())),
              ("narration", ("note.wav", (tmp / "note.wav").read_bytes()))]
     r = client.post("/jobs", files=files, data={"brief": "Ad for my shea butter. Handmade.", "target_seconds": "15",
-                                                 "captions": "true"}, follow_redirects=False)
+                                                 "captions": "true", "research": "true", "scenes": "true"},
+                    follow_redirects=False)
     assert r.status_code == 303, r.text
     job_id = r.headers["location"].rsplit("/", 1)[1]
 
     job = _run_until(worker, "review", db, job_id)
     assert job["status"] == "review", job["error"]
     assert job["mode"] == ("video" if avatar_name.endswith(".mp4") else "photo")
-    assert client.get(f"/jobs/{job_id}").status_code == 200
+    # Research notes and two AI scene shots were added before the script.
+    assert job["data"]["research_notes"] and job["data"]["research_sources"]
+    assert len(job["data"]["products"]) == 4
+    assert job["data"]["product_labels"][-2:] == ["AI scene shot", "AI scene shot"]
+    page = client.get(f"/jobs/{job_id}")
+    assert page.status_code == 200 and "What the research found" in page.text
+    assert client.get(f"/media/{job_id}/product3").status_code == 200
 
     # Edit: rewrite a line, then approve.
     segs = job["data"]["script"]["segments"]
@@ -73,6 +80,58 @@ def test_full_flow(env, avatar_name):
     assert job["data"]["seconds"] > 5
     assert client.get(f"/files/{job_id}/final.mp4").status_code == 200
     assert client.get(f"/files/{job_id}/../../caitlygen.sqlite3").status_code == 404
+
+
+def _wait_images(db, ids, timeout=60):
+    import time
+
+    end = time.time() + timeout
+    while time.time() < end:
+        imgs = [db.get_image(i) for i in ids]
+        if all(i["status"] != "pending" for i in imgs):
+            return imgs
+        time.sleep(0.3)
+    raise AssertionError("images still pending")
+
+
+def test_image_studio(env):
+    tmp, client, worker = env
+    from caitlygen import db
+
+    # Product photos uploaded with earlier videos are already in the gallery.
+    uploads = [i for i in db.list_images() if i["kind"] == "upload"]
+    assert uploads, "uploaded product photos should be kept in the gallery"
+
+    before = {i["id"] for i in db.list_images()}
+    assert client.post("/images", data={"kind": "presenter", "prompt": "A man in his 30s, denim shirt",
+                                         "quality": "fast", "count": "2"}, follow_redirects=False).status_code == 303
+    assert client.post("/images", data={"kind": "scene", "prompt": "", "ref_ids": uploads[0]["id"]},
+                       follow_redirects=False).status_code == 303
+    assert client.post("/images", data={"kind": "clean"}, follow_redirects=False).status_code == 400  # needs a photo
+    new = [i["id"] for i in db.list_images() if i["id"] not in before]
+    assert len(new) == 3
+    made = _wait_images(db, new)
+    assert all(i["status"] == "done" for i in made), [i["error"] for i in made]
+    presenter = next(i for i in made if i["kind"] == "presenter")
+    scene = next(i for i in made if i["kind"] == "scene")
+    assert client.get(f"/images/{scene['id']}.jpg").status_code == 200
+    page = client.get("/images")
+    assert page.status_code == 200 and "Gallery" in page.text
+    assert client.get(f"/?me={presenter['id']}&products={scene['id']}").status_code == 200
+
+    # A video made only from gallery images: generated presenter + scene shot.
+    r = client.post("/jobs", data={"avatar_image": presenter["id"], "product_images": scene["id"],
+                                   "brief": "Quick ad for the shea butter.", "target_seconds": "15"},
+                    follow_redirects=False)
+    assert r.status_code == 303, r.text
+    job_id = r.headers["location"].rsplit("/", 1)[1]
+    job = _run_until(worker, "review", db, job_id)
+    assert job["status"] == "review", job["error"]
+    assert job["mode"] == "photo" and job["data"]["product_labels"] == ["from your gallery"]
+
+    # Missing presenter is a friendly error page in the browser.
+    r = client.post("/jobs", data={"brief": "x"}, headers={"accept": "text/html"})
+    assert r.status_code == 400 and "Add a video or photo of yourself" in r.text
 
 
 def test_wallet_and_alerts(env, monkeypatch):

@@ -19,7 +19,8 @@ from fastapi.templating import Jinja2Templates
 
 from . import costs, db, worker
 from .config import settings
-from .pipeline import media
+from .pipeline import images, media
+from .providers import fal
 from .pipeline.steps import job_dir
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -42,6 +43,7 @@ def auth(creds: HTTPBasicCredentials | None = Depends(_basic)) -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     costs.ensure_wallet()
+    images.resume_pending()
     stop = worker.start() if os.getenv("CG_NO_WORKER") != "1" else None
     yield
     if stop:
@@ -87,6 +89,9 @@ def _has_file(f: UploadFile | None) -> bool:
 def index(request: Request):
     return TEMPLATES.TemplateResponse(request, "index.html", {
         "jobs": db.list_jobs(30),
+        "picked_me": request.query_params.get("me", ""),
+        "picked_products": [i for i in request.query_params.get("products", "").split(",") if i][:MAX_PRODUCTS],
+        "gallery": [i for i in db.list_images(60) if i["status"] == "done"],
         "remaining": costs.balance(),
         "credit": costs.credit(),
         "mock": settings.mock,
@@ -119,18 +124,34 @@ def wallet_update(action: str = Form(...), usd: float = Form(...), note: str = F
     return RedirectResponse("/wallet", status_code=303)
 
 
+def _gallery_file(image_id: str) -> Path:
+    img = db.get_image(image_id.strip())
+    if not img or img["status"] != "done" or not Path(img["path"]).exists():
+        raise HTTPException(400, "A picked gallery image is missing or not finished yet.")
+    return Path(img["path"])
+
+
 @app.post("/jobs")
 def create_job(
-    avatar: UploadFile = File(...),
+    avatar: UploadFile | None = File(default=None),
+    avatar_image: str = Form(""),
     products: list[UploadFile] = File(default=[]),
+    product_images: str = Form(""),
     narration: UploadFile | None = File(default=None),
     voice_sample: UploadFile | None = File(default=None),
     brief: str = Form(""),
     target_seconds: int = Form(30),
     captions: bool = Form(False),
     auto_approve: bool = Form(False),
+    research: bool = Form(False),
+    scenes: bool = Form(False),
 ):
-    products = [p for p in products if _has_file(p)][:MAX_PRODUCTS]
+    products = [p for p in products if _has_file(p)]
+    picked = [i for i in product_images.split(",") if i.strip()]
+    if len(products) + len(picked) > MAX_PRODUCTS:
+        raise HTTPException(400, f"Use up to {MAX_PRODUCTS} product images.")
+    if not _has_file(avatar) and not avatar_image.strip():
+        raise HTTPException(400, "Add a video or photo of yourself, or pick a presenter from Images.")
     if not brief.strip() and not _has_file(narration):
         raise HTTPException(400, "Type a brief or record a voice note describing what you want.")
     target_seconds = max(10, min(target_seconds, settings.max_video_seconds))
@@ -139,19 +160,37 @@ def create_job(
     d = job_dir(job_id) / "in"
     d.mkdir(exist_ok=True)
     try:
-        av = _save(avatar, d / "avatar")
+        if _has_file(avatar):
+            av = _save(avatar, d / "avatar")
+        else:
+            src = _gallery_file(avatar_image)
+            av = d / f"avatar{src.suffix}"
+            shutil.copy(src, av)
         mode = "video" if media.is_video(av) else "photo"
         poster = av
         if mode == "video":
             poster = job_dir(job_id) / "presenter.jpg"
             media.run(["-ss", "0.5", "-i", str(av), "-frames:v", "1", "-vf", "scale=720:-2", str(poster)])
+        product_paths: list[Path] = []
+        for i, up in enumerate(products):
+            saved = _save(up, d / f"product{i}")
+            product_paths.append(saved)
+            images.add_upload(saved)  # also keep it in the gallery for scenes and clean-ups
+        for k, image_id in enumerate(picked):
+            src = _gallery_file(image_id)
+            dest = d / f"gallery{k}{src.suffix}"
+            shutil.copy(src, dest)
+            product_paths.append(dest)
         data = {
             "poster": str(poster),
             "avatar": str(av),
-            "products": [str(_save(p, d / f"product{i}")) for i, p in enumerate(products)],
+            "products": [str(x) for x in product_paths],
+            "product_labels": ["real photo"] * len(products) + ["from your gallery"] * len(picked),
             "target_seconds": target_seconds,
             "captions": captions,
             "auto_approve": auto_approve,
+            "research": research,
+            "scenes": 2 if scenes and product_paths else 0,
         }
         if _has_file(narration):
             data["narration"] = str(media.to_wav(_save(narration, d / "narration_src"), d / "narration.wav"))
@@ -163,6 +202,73 @@ def create_job(
         raise
     db.update_job(job_id, mode=mode, data=data, status="new")
     return RedirectResponse(f"/jobs/{job_id}", status_code=303)
+
+
+# ------------------------------------------------------------------ image studio
+@app.get("/images")
+def images_page(request: Request):
+    return TEMPLATES.TemplateResponse(request, "images.html", {
+        "images": db.list_images(), "presets": images.PRESETS, "prices": dataclasses.asdict(settings.prices),
+        "remaining": costs.balance(), "credit": costs.credit(), "mock": settings.mock, "active": "images",
+    })
+
+
+@app.post("/images")
+def images_create(
+    kind: str = Form("free"),
+    prompt: str = Form(""),
+    quality: str = Form("best"),
+    aspect: str = Form(""),
+    count: int = Form(1),
+    ref_ids: str = Form(""),
+    ref_files: list[UploadFile] = File(default=[]),
+):
+    if kind not in images.PRESETS:
+        raise HTTPException(400, "Unknown image type.")
+    prompt = prompt.strip()[:800]
+    refs = [str(_gallery_file(i)) for i in ref_ids.split(",") if i.strip()]
+    for up in [f for f in ref_files if _has_file(f)]:
+        refs.append(db.get_image(images.add_upload(_save(up, images.image_dir() / f"ref_{secrets.token_hex(4)}")))["path"])
+    refs = refs[:4]
+    if images.PRESETS[kind].get("needs_ref") and not refs:
+        raise HTTPException(400, "Pick or upload a product photo for this one.")
+    if not prompt:
+        if kind in ("scene", "clean"):
+            prompt = images.PRESETS[kind]["hint"]
+        else:
+            raise HTTPException(400, "Describe the image you want.")
+    count = max(1, min(count, 4))
+    opts = {"quality": "fast" if quality == "fast" else "best", "aspect": aspect if aspect in fal.ASPECTS else ""}
+    for _ in range(count):
+        images.submit(db.create_image(kind, prompt, refs, opts))
+    return RedirectResponse("/images", status_code=303)
+
+
+@app.get("/images/{image_id}.jpg")
+def image_file(image_id: str):
+    img = db.get_image(image_id)
+    if not img or not img["path"] or not Path(img["path"]).exists():
+        raise HTTPException(404)
+    return FileResponse(img["path"], headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.post("/images/{image_id}/delete")
+def image_delete(image_id: str):
+    img = db.get_image(image_id)
+    if img:
+        if img["path"]:
+            Path(img["path"]).unlink(missing_ok=True)
+        db.delete_image(image_id)
+    return RedirectResponse("/images", status_code=303)
+
+
+@app.get("/api/images")
+def images_status(ids: str = ""):
+    out = {}
+    for i in ids.split(",")[:50]:
+        if img := db.get_image(i):
+            out[i] = {"status": img["status"], "error": img["error"]}
+    return JSONResponse(out)
 
 
 def _job_or_404(job_id: str) -> dict:

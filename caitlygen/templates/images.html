@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% block title %}Images · CaitlyGen{% endblock %}
+{% block body %}
+<section class="hero fade">
+  <div>
+    <p class="eyebrow">Images</p>
+    <h1 class="display">Make the shots<br><em>you didn't film.</em></h1>
+    <p class="lede">A presenter when you'd rather not be on camera. Your product in a real-life scene. A plain photo turned into a studio shot. Everything lands in your gallery, ready to drop into a video.</p>
+  </div>
+</section>
+
+<form id="gen" method="post" action="/images" enctype="multipart/form-data" class="panel fade fade-2">
+  <div class="seg-ctl" role="radiogroup" aria-label="Kind" style="flex-wrap:wrap">
+    {% for key, p in presets.items() %}
+    <input type="radio" id="k-{{ key }}" name="kind" value="{{ key }}" {{ 'checked' if loop.first }}>
+    <label for="k-{{ key }}">{{ p.label }}</label>
+    {% endfor %}
+  </div>
+
+  <div class="refs" id="refs" style="margin-top:22px">
+    <span class="field-label">Product photo <span class="faint" id="ref-need"></span></span>
+    <div class="thumbs" id="ref-thumbs">
+      {% for img in images if img.status == 'done' and img.kind in ('upload', 'clean', 'scene') %}
+      <button type="button" class="thumb pick" data-id="{{ img.id }}" title="Use this photo"><img src="/images/{{ img.id }}.jpg" alt="" loading="lazy"></button>
+      {% endfor %}
+      <label class="thumb add" title="Upload a product photo">
+        <input type="file" name="ref_files" accept="image/*" multiple id="ref-upload">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      </label>
+    </div>
+    <input type="hidden" name="ref_ids" id="ref-ids">
+  </div>
+
+  <hr class="hr">
+  <label class="field-label" for="prompt" id="prompt-label">Describe it</label>
+  <textarea class="prompt" id="prompt" name="prompt" style="min-height:90px"></textarea>
+
+  <div class="submit-row">
+    <div class="row-flex" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <div class="seg-ctl" id="quality-ctl" aria-label="Quality">
+        <input type="radio" id="q-best" name="quality" value="best" checked><label for="q-best">Best</label>
+        <input type="radio" id="q-fast" name="quality" value="fast"><label for="q-fast">Draft</label>
+      </div>
+      <div class="seg-ctl" aria-label="How many">
+        {% for n in [1, 2, 4] %}
+        <input type="radio" id="n{{ n }}" name="count" value="{{ n }}" {{ 'checked' if n == 1 }}><label for="n{{ n }}">×{{ n }}</label>
+        {% endfor %}
+      </div>
+    </div>
+    <span style="display:flex;gap:14px;align-items:center">
+      <span class="muted small" id="cost"></span>
+      <button class="btn" id="go">Generate <span class="arrow">→</span></button>
+    </span>
+  </div>
+</form>
+
+<section style="margin-top:56px" class="fade fade-3">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px">
+    <h2 class="section">Gallery</h2>
+    <span class="faint small">Tap ☺ to use as the presenter, ▣ to add as a product.</span>
+  </div>
+  {% if images %}
+  <div class="gallery" id="gallery">
+    {% for img in images %}
+    <figure class="gimg {{ img.status }}" data-id="{{ img.id }}" data-status="{{ img.status }}">
+      <div class="gframe {{ 'shimmer' if img.status == 'pending' }}">
+        {% if img.status == 'done' %}<img src="/images/{{ img.id }}.jpg" alt="{{ img.prompt }}" loading="lazy">
+        {% elif img.status == 'pending' %}<div class="gwait"><div class="spinner"></div></div>
+        {% else %}<div class="gwait"><p class="small" style="color:#ffb3a5;padding:12px;margin:0">{{ img.error or 'Failed' }}</p></div>{% endif %}
+        {% if img.status == 'done' %}
+        <div class="gacts">
+          <button type="button" class="gbtn" data-a="me" title="Use as presenter">☺</button>
+          <button type="button" class="gbtn" data-a="product" title="Add as product">▣</button>
+          <button type="button" class="gbtn" data-a="scene" title="Put this product in a scene">✦</button>
+          <form method="post" action="/images/{{ img.id }}/delete" onsubmit="return confirm('Delete this image?')"><button class="gbtn" title="Delete">✕</button></form>
+        </div>
+        {% endif %}
+      </div>
+      <figcaption>{{ presets[img.kind].label if img.kind in presets else 'Your photo' }}</figcaption>
+    </figure>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty">Generated images and product photos you upload will collect here.</div>
+  {% endif %}
+</section>
+
+<div class="dock picked" id="picked" hidden>
+  <span class="est" id="picked-txt"></span>
+  <span class="actions">
+    <button type="button" class="btn ghost sm" id="clear">Clear</button>
+    <a class="btn sm" id="use" href="/">New video with these <span class="arrow">→</span></a>
+  </span>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const PRESETS = {{ presets | tojson }}, P = {{ prices | tojson }};
+  const form = document.getElementById('gen'), prompt = document.getElementById('prompt');
+  const refsBox = document.getElementById('refs'), refIds = document.getElementById('ref-ids'), refUpload = document.getElementById('ref-upload');
+  let refs = new Set();
+
+  function kind() { return form.querySelector('input[name=kind]:checked').value; }
+  function update() {
+    const k = kind(), p = PRESETS[k];
+    prompt.placeholder = p.hint;
+    document.getElementById('prompt-label').textContent = k === 'clean' ? 'Background (optional)' : k === 'scene' ? 'Where should it be? (optional)' : 'Describe it';
+    refsBox.style.display = (p.needs_ref || k === 'free') ? '' : 'none';
+    document.getElementById('ref-need').textContent = p.needs_ref ? '· required' : '· optional, to keep a product exact';
+    const hasRefs = refs.size + refUpload.files.length > 0 && refsBox.style.display !== 'none';
+    document.getElementById('quality-ctl').style.display = hasRefs ? 'none' : '';
+    const n = +form.querySelector('input[name=count]:checked').value;
+    const q = form.querySelector('input[name=quality]:checked').value;
+    const each = hasRefs ? P.image_edit : (q === 'fast' ? P.image_fast : P.image_best);
+    document.getElementById('cost').textContent = `about $${(each * n).toFixed(each * n < 0.1 ? 3 : 2)}`;
+  }
+  form.addEventListener('change', update);
+  document.querySelectorAll('.thumb.pick').forEach(b => b.onclick = () => {
+    const id = b.dataset.id;
+    refs.has(id) ? refs.delete(id) : refs.size < 4 && refs.add(id);
+    b.classList.toggle('sel', refs.has(id)); refIds.value = [...refs].join(','); update();
+  });
+  refUpload.addEventListener('change', update);
+  form.addEventListener('submit', e => {
+    const p = PRESETS[kind()];
+    if (p.needs_ref && !refs.size && !refUpload.files.length) { e.preventDefault(); refsBox.classList.add('flash'); setTimeout(() => refsBox.classList.remove('flash'), 900); return; }
+    if (!p.needs_ref && !prompt.value.trim()) { e.preventDefault(); prompt.focus(); return; }
+    const g = document.getElementById('go'); g.disabled = true; g.textContent = 'Starting…';
+  });
+  update();
+
+  // gallery actions: pick presenter / products, or start a scene from an image
+  let me = '', products = [];
+  const dock = document.getElementById('picked');
+  function paintPicks() {
+    document.querySelectorAll('.gimg').forEach(f => {
+      f.classList.toggle('is-me', f.dataset.id === me);
+      f.classList.toggle('is-product', products.includes(f.dataset.id));
+    });
+    const bits = []; if (me) bits.push('1 presenter'); if (products.length) bits.push(`${products.length} product${products.length > 1 ? 's' : ''}`);
+    dock.hidden = !bits.length;
+    document.getElementById('picked-txt').innerHTML = `<b>${bits.join(' · ')}</b>`;
+    const q = new URLSearchParams(); if (me) q.set('me', me); if (products.length) q.set('products', products.join(','));
+    document.getElementById('use').href = '/?' + q.toString();
+  }
+  document.querySelectorAll('.gbtn[data-a]').forEach(b => b.onclick = () => {
+    const id = b.closest('.gimg').dataset.id, a = b.dataset.a;
+    if (a === 'me') me = me === id ? '' : id;
+    if (a === 'product') products = products.includes(id) ? products.filter(x => x !== id) : products.concat(id).slice(0, 6);
+    if (a === 'scene') {
+      form.querySelector('#k-scene').checked = true; refs = new Set([id]); refIds.value = id;
+      document.querySelectorAll('.thumb.pick').forEach(t => t.classList.toggle('sel', t.dataset.id === id));
+      update(); window.scrollTo({ top: 0, behavior: 'smooth' }); prompt.focus(); return;
+    }
+    paintPicks();
+  });
+  document.getElementById('clear').onclick = () => { me = ''; products = []; paintPicks(); };
+
+  // live updates for images still being made
+  const pending = [...document.querySelectorAll('.gimg[data-status=pending]')].map(f => f.dataset.id);
+  if (pending.length) {
+    const t = setInterval(async () => {
+      try {
+        const r = await (await fetch('/api/images?ids=' + pending.join(','))).json();
+        if (Object.values(r).some(x => x.status !== 'pending')) { clearInterval(t); location.reload(); }
+      } catch (e) {}
+    }, 2500);
+  }
+})();
+</script>
+{% endblock %}

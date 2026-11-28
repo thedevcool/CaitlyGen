@@ -163,3 +163,18 @@ def burn_captions(video: Path, ass_file: Path, out: Path) -> Path:
 def thumbnail(video: Path, out: Path) -> Path:
     run(["-ss", "0.5", "-i", str(video), "-frames:v", "1", "-vf", "scale=360:-2", str(out)])
     return out
+
+
+def mock_image(prompt: str, out: Path, w: int, h: int) -> Path:
+    """Test-mode stand-in for a generated image: a soft gradient, different per prompt."""
+    seed = sum(map(ord, prompt)) % 360
+    run(["-f", "lavfi", "-i", f"gradients=s={w}x{h}:c0=0x1a1a1a:c1=0xffb38a:x0=0:y0=0:x1={w}:y1={h}:seed={seed}",
+         "-vf", f"hue=h={seed}", "-frames:v", "1", "-q:v", "3", str(out)])
+    return out
+
+
+def mock_edit(ref: Path, out: Path, w: int, h: int) -> Path:
+    """Test-mode stand-in for an image edit: the reference, reframed with a warm grade."""
+    run(["-i", str(ref), "-vf", f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},"
+         "eq=saturation=1.2:gamma=1.05,colorbalance=rs=.08:bs=-.05,vignette", "-frames:v", "1", "-q:v", "3", str(out)])
+    return out

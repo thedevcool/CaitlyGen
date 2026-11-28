@@ -143,3 +143,53 @@ def photo_avatar(image: Path, audio: Path, out: Path, prompt: str) -> Path:
                                 out.with_name(f"talk_chunk{i}.wav"), out.with_name(f"talk_fix{i}.mp4"))
              for i, p in enumerate(parts)]
     return media.concat_clips(fixed, out)
+
+
+# ---------------------------------------------------------------- images
+ASPECTS = {"9:16": ("portrait_16_9", 720, 1280), "1:1": ("square_hd", 1024, 1024), "4:5": ("portrait_4_3", 864, 1080)}
+
+
+def _call_flexible(model: str, required: dict[str, Any], optional: dict[str, Any]) -> dict[str, Any]:
+    """Send optional fields too; if the model rejects them, retry with the required ones only."""
+    try:
+        return _call(model, {**required, **optional})
+    except Exception as e:  # fal raises an HTTP 422 for unknown/invalid fields
+        if optional and "422" in str(e):
+            log.warning("%s rejected optional fields %s; retrying without them", model, list(optional))
+            return _call(model, required)
+        raise
+
+
+def _save_image(result: dict[str, Any], out: Path) -> Path:
+    url = _find_url(result, ("images", "image"))
+    if not url:
+        raise RuntimeError(f"Image model returned no image: {str(result)[:300]}")
+    raw = _download(url, out.with_suffix(".src"))
+    media.run(["-i", str(raw), "-frames:v", "1", "-q:v", "2", str(out)])  # normalise to JPEG
+    raw.unlink(missing_ok=True)
+    return out
+
+
+def generate_image(prompt: str, out: Path, aspect: str = "9:16", quality: str = "best") -> Path:
+    """Text to image. 'fast' = FLUX schnell (~$0.003), 'best' = Nano Banana (~$0.04)."""
+    preset, w, h = ASPECTS.get(aspect, ASPECTS["9:16"])
+    if settings.mock:
+        return media.mock_image(prompt, out, w, h)
+    if quality == "fast":
+        result = _call_flexible(settings.models.image_fast, {"prompt": prompt},
+                                {"image_size": preset, "num_images": 1, "enable_safety_checker": True})
+    else:
+        result = _call_flexible(settings.models.image_best, {"prompt": prompt},
+                                {"aspect_ratio": aspect, "num_images": 1, "output_format": "jpeg"})
+    return _save_image(result, out)
+
+
+def edit_image(prompt: str, refs: list[Path], out: Path, aspect: str = "9:16") -> Path:
+    """Image(s) + instruction -> new image that keeps the product's look (Nano Banana edit, ~$0.04)."""
+    _, w, h = ASPECTS.get(aspect, ASPECTS["9:16"])
+    if settings.mock:
+        return media.mock_edit(refs[0], out, w, h)
+    urls = [_upload(r) for r in refs[:4]]
+    result = _call_flexible(settings.models.image_edit, {"prompt": prompt, "image_urls": urls},
+                            {"aspect_ratio": aspect, "num_images": 1, "output_format": "jpeg"})
+    return _save_image(result, out)

@@ -30,11 +30,15 @@ The voice, lip and transcription models are open source (Chatterbox, LatentSync,
 | Voice-note transcription (if used) | ~$0.02 | ~$0.02 |
 | Voice clone + speech, 30s | ~$0.02 | ~$0.02 |
 | Lip-sync / animation | $0.20 flat up to 40s | ~$0.20 per second on camera (~$4 for 20s) |
+| Online research (on by default) | ~$0.20 | ~$0.20 |
 | Editing, captions, product shots | $0 | $0 |
 | Hosting (your computer) and email (Gmail) | $0 | $0 |
-| **30-second video** | **≈ $0.35** | **≈ $4.30** |
+| **30-second video** | **≈ $0.55** | **≈ $4.50** |
+| AI scene shots (optional, 2 per video) | +$0.08 | +$0.08 |
 
-So **$10 is about 25 digital-twin videos, or 2 photo-avatar videos.** Upload a 10–30s clip of yourself talking to camera whenever you can. It looks more real and costs a tenth as much.
+Images on the Images page: about **$0.04** each (Best or from a product photo), **$0.003** each as a Draft.
+
+So **$10 is about 18 digital-twin videos with research, or 2 photo-avatar videos.** Turn research off and it's about 25. Upload a 10–30s clip of yourself talking to camera whenever you can. It looks more real and costs a tenth as much.
 
 ## Paying: once, up front
 
@@ -99,7 +103,30 @@ python -m pytest -q tests    # end-to-end test in mock mode
 4. **Write my script**. When it's ready you get an email. On the script page you can rewrite lines, choose what's on screen for each line (you or a product photo), reorder, add or remove lines, and watch the length and cost estimate update.
 5. **Approve & render**, then go rest. An email arrives with the link when it's done. Download the MP4.
 
-Tick **Skip script review** to go straight from upload to finished video.
+Tick **Render straight away** to go from upload to finished video without reviewing.
+
+### Research
+
+With **Research it online** on, Claude searches the web for your product before writing (up to 4 searches): what it is, key facts, why people buy it, common doubts, hook ideas and claims to avoid. It reads the brand and name off your product photos. The script uses those notes, and your brief wins if they disagree. On the script page, **What the research found** shows the notes and the sources they came from.
+
+Research uses Claude's built-in web search, so there is no other search service or key. If it fails (for example, if web search isn't enabled for your Anthropic organisation, which an admin can switch on in the Anthropic Console), the script is written from your brief alone and the page says why.
+
+Research is only for facts. CaitlyGen never takes images from the web for your videos, because you don't own them.
+
+### Images
+
+The **Images** page makes stills for your videos:
+
+- **Presenter**: a realistic person filming themselves, for when you'd rather not be on camera. Use it as "me" and CaitlyGen animates it.
+- **Product scene**: your exact product in a real-life setting (in hand, on a shelf, in use). The label and colours are kept from your photo.
+- **Studio clean-up**: a plain or messy product photo turned into a clean studio shot.
+- **Anything**: describe any shot, optionally from a product photo.
+
+Product photos you upload with a video are saved to the gallery automatically. In the gallery, tap ☺ to use an image as the presenter, ▣ to add it as a product, and **New video with these** to start a video from them. ✦ puts that product into a new scene.
+
+On the new-video page, **AI scene shots** makes two lifestyle shots of your product before the script is written, so the script can cut to them. They're marked ✦ in the script editor.
+
+Image models: Nano Banana for realistic stills and edits that keep the product exact, FLUX schnell for cheap drafts (both on fal.ai). Change them with `CG_MODEL_IMAGE_BEST`, `CG_MODEL_IMAGE_EDIT` and `CG_MODEL_IMAGE_FAST`.
 
 ## Running it on a small server (next to other apps)
 
@@ -141,7 +168,9 @@ caitlygen/
   db.py               SQLite: jobs, top-ups, spend ledger
   notify.py           email over SMTP
   providers/llm.py    script writer (Claude, structured output)
-  providers/fal.py    Whisper, Chatterbox, LatentSync, InfiniTalk on fal.ai, + mock versions
+  providers/research.py online research (Claude + web search)
+  providers/fal.py    Whisper, Chatterbox, LatentSync, InfiniTalk, Nano Banana, FLUX on fal.ai, + mock versions
+  pipeline/images.py  image studio: presets, gallery, background generation
   pipeline/steps.py   prepare (brief -> script) and render (script -> video)
   pipeline/media.py   ffmpeg editing
   pipeline/captions.py captions
@@ -154,9 +183,9 @@ To swap a model, change its ID in `.env` (`CG_MODEL_TTS`, `CG_MODEL_LIPSYNC`, `C
 
 - The fal.ai calls were written against fal's published model pages but have not yet been run with a real key. If fal rejects a field, the job fails with fal's error on the job page, and the fix is one line in `providers/fal.py`.
 - Lip-sync quality depends on your source clip. Front-facing, steady, well lit, and mouth not covered works best.
-- Generated product text and logos are never used. Your real product photos are shown instead, which avoids the classic AI-ad giveaway.
+- Video cutaways use your real product photos by default. AI scene shots keep the label from your photo, but check them before rendering, because small print can still come out wrong. Delete a bad one, or switch that line to a real photo.
 - Videos are capped at 45s (`CG_MAX_VIDEO_SECONDS`).
 
 ## Use it honestly
 
-Only clone your own face and voice, or someone who has agreed. TikTok, Instagram and YouTube require AI-generated or altered content to be labelled. Turn on their AI label when you post. The script writer is told not to invent claims, stats or fake "I've used this for years" testimonials. Keep it that way, because ad rules in most countries treat those as deceptive.
+Only clone your own face and voice, or someone who has agreed. Generated presenters are made-up people: don't prompt for a real person's likeness, and don't present an AI presenter as a real customer. TikTok, Instagram and YouTube require AI-generated or altered content to be labelled. Turn on their AI label when you post. The script writer is told not to invent claims, stats or fake "I've used this for years" testimonials. Keep it that way, because ad rules in most countries treat those as deceptive.

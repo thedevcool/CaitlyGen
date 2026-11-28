@@ -32,7 +32,8 @@ Rules:
 - Structure: hook -> the problem or desire -> the product (with 'product' cutaways) -> one concrete proof point from the brief -> clear call to action (avatar).
 - Mix in 1 to 3 'product' segments of one or two sentences each, pointing at the photos provided. Never reference a product photo index that does not exist.
 - Sound like a real person: contractions, short sentences, one casual aside. No emojis, hashtags, brackets or stage directions in 'say'.
-- Use only facts from the brief and what is visible in the photos. Do not invent statistics, prices, discounts, awards, medical or financial claims, or a personal history with the product ("I've used this for years"). The presenter may react to the product and explain it.
+- Some photos may be AI-made scene shots of the product; they are labelled. Use them for lifestyle moments, real photos for close looks.
+- Use only facts from the brief, what is visible in the photos, and the research notes if given. Prefer the brief where they disagree. Never name competitors. Do not invent statistics, prices, discounts, awards, medical or financial claims, or a personal history with the product ("I've used this for years"). The presenter may react to the product and explain it.
 - Respect the requested length: about {words} spoken words in total.
 - If the brief names a language, write in that language."""
 
@@ -59,7 +60,8 @@ def _mock_script(brief: str, n_products: int) -> Script:
 
 
 def write_script(brief: str, product_images: list[Path], presenter_image: Path | None,
-                 target_seconds: int) -> Script:
+                 target_seconds: int, research_notes: str = "",
+                 labels: list[str] | None = None) -> Script:
     if settings.mock:
         return _mock_script(brief, len(product_images))
 
@@ -69,8 +71,12 @@ def write_script(brief: str, product_images: list[Path], presenter_image: Path |
     if presenter_image is not None:
         content += [{"type": "text", "text": "The presenter (for context only):"}, _image_block(presenter_image)]
     for i, img in enumerate(product_images):
-        content += [{"type": "text", "text": f"Product photo {i}:"}, _image_block(img)]
-    content.append({"type": "text", "text": f"Target length: about {target_seconds} seconds.\n\nBrief from the creator:\n{brief}"})
+        label = (labels[i] if labels and i < len(labels) else "real photo")
+        content += [{"type": "text", "text": f"Product photo {i} ({label}):"}, _image_block(img)]
+    text = f"Target length: about {target_seconds} seconds.\n\nBrief from the creator:\n{brief}"
+    if research_notes:
+        text += f"\n\nResearch notes from the web (check against the brief):\n{research_notes}"
+    content.append({"type": "text", "text": text})
 
     client = anthropic.Anthropic()
     response = client.beta.messages.parse(

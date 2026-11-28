@@ -390,3 +390,50 @@ details.more .inner { padding-top: 14px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- image studio ---------- */
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 16px; }
+.gimg { margin: 0; display: grid; gap: 8px; animation: fade .5s var(--ease) both; }
+.gimg figcaption { font-size: 12px; color: var(--faint); }
+.gframe {
+  position: relative; aspect-ratio: 9 / 16; border-radius: 18px; overflow: hidden; background: var(--surface-2);
+  border: 1px solid var(--line); transition: border-color .3s var(--ease), transform .3s var(--ease), box-shadow .3s var(--ease);
+}
+.gframe img { width: 100%; height: 100%; object-fit: cover; }
+.gwait { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+.gacts {
+  position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; gap: 6px; justify-content: center;
+  opacity: 0; transform: translateY(6px); transition: opacity .25s var(--ease), transform .25s var(--ease);
+}
+.gacts form { margin: 0; }
+.gframe:hover .gacts, .gframe:focus-within .gacts { opacity: 1; transform: none; }
+@media (hover: none) { .gacts { opacity: 1; transform: none; } }
+.gbtn {
+  width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line-2); cursor: pointer;
+  background: rgba(10, 10, 10, .7); backdrop-filter: blur(10px); color: var(--ink); font-size: 14px;
+  display: grid; place-items: center; transition: background .2s, color .2s, transform .15s var(--ease);
+}
+.gbtn:hover { background: var(--ink); color: #0a0a0a; }
+.gbtn:active { transform: scale(.92); }
+.gimg.is-me .gframe { border-color: var(--glow); box-shadow: 0 0 0 2px var(--glow); }
+.gimg.is-product .gframe { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+.gimg.is-me figcaption::after { content: " · presenter"; color: var(--glow); }
+.gimg.is-product figcaption::after { content: " · product"; color: var(--ink); }
+.dock.picked { position: fixed; left: 50%; transform: translateX(-50%); bottom: 20px; width: min(620px, calc(100% - 32px)); animation: fade .35s var(--ease) both; }
+.thumb.pick { padding: 0; cursor: pointer; transition: border-color .2s, box-shadow .2s; }
+.thumb.pick.sel { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+.thumb.picked-from-gallery { border-color: var(--line-2); }
+.flash { animation: flash .9s var(--ease); }
+@keyframes flash { 30% { background: rgba(255, 75, 43, .08); border-radius: 16px; } }
+
+/* research notes on the job page */
+.research { white-space: pre-wrap; font-size: 14px; line-height: 1.6; color: var(--ink-2); margin: 0; }
+.sources { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.sources a {
+  font-size: 12px; text-decoration: none; color: var(--muted); border: 1px solid var(--line-2); border-radius: 999px;
+  padding: 5px 10px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color .2s, border-color .2s;
+}
+.sources a:hover { color: var(--ink); border-color: rgba(255, 255, 255, .3); }
+.shot .ai { font-size: 10px; color: var(--glow); }
+.shot.on .ai { color: #a0522d; }
+@media (max-width: 600px) { .gallery { grid-template-columns: repeat(2, 1fr); gap: 12px; } }

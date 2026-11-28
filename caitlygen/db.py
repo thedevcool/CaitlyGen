@@ -29,6 +29,17 @@ CREATE TABLE IF NOT EXISTS jobs (
     estimate_usd REAL NOT NULL DEFAULT 0,
     spent_usd REAL NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS images (        -- the image studio gallery
+    id TEXT PRIMARY KEY,
+    created REAL NOT NULL,
+    status TEXT NOT NULL,          -- pending, done, failed
+    kind TEXT NOT NULL,            -- presenter, scene, clean, free, upload
+    prompt TEXT NOT NULL DEFAULT '',
+    refs TEXT NOT NULL DEFAULT '[]',
+    opts TEXT NOT NULL DEFAULT '{}',
+    path TEXT NOT NULL DEFAULT '',
+    error TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS credits (       -- money you prepaid (top-ups)
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     at REAL NOT NULL,
@@ -156,3 +167,46 @@ def credit_history(limit: int = 20) -> list[dict[str, Any]]:
 def spend_history(limit: int = 40) -> list[dict[str, Any]]:
     with _conn() as c:
         return [dict(r) for r in c.execute("SELECT * FROM ledger ORDER BY at DESC LIMIT ?", (limit,))]
+
+
+# ------------------------------------------------------------------ image gallery
+def _img(r: sqlite3.Row | None) -> dict[str, Any] | None:
+    if r is None:
+        return None
+    d = dict(r)
+    d["refs"], d["opts"] = json.loads(d["refs"]), json.loads(d["opts"])
+    return d
+
+
+def create_image(kind: str, prompt: str, refs: list[str], opts: dict[str, Any], status: str = "pending",
+                 path: str = "") -> str:
+    image_id = uuid.uuid4().hex[:12]
+    with _lock, _conn() as c:
+        c.execute("INSERT INTO images (id, created, status, kind, prompt, refs, opts, path) VALUES (?,?,?,?,?,?,?,?)",
+                  (image_id, time.time(), status, kind, prompt, json.dumps(refs), json.dumps(opts), path))
+    return image_id
+
+
+def get_image(image_id: str) -> dict[str, Any] | None:
+    with _conn() as c:
+        return _img(c.execute("SELECT * FROM images WHERE id=?", (image_id,)).fetchone())
+
+
+def list_images(limit: int = 120, status: str | None = None) -> list[dict[str, Any]]:
+    q, args = "SELECT * FROM images", []
+    if status:
+        q, args = q + " WHERE status=?", [status]
+    with _conn() as c:
+        rows = c.execute(q + " ORDER BY created DESC LIMIT ?", (*args, limit)).fetchall()
+    return [_img(r) for r in rows]  # type: ignore[misc]
+
+
+def update_image(image_id: str, **fields: Any) -> None:
+    cols = ", ".join(f"{k}=?" for k in fields)
+    with _lock, _conn() as c:
+        c.execute(f"UPDATE images SET {cols} WHERE id=?", (*fields.values(), image_id))
+
+
+def delete_image(image_id: str) -> None:
+    with _lock, _conn() as c:
+        c.execute("DELETE FROM images WHERE id=?", (image_id,))
