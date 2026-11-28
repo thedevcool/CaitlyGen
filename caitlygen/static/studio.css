@@ -437,3 +437,43 @@ details.more .inner { padding-top: 14px; }
 .shot .ai { font-size: 10px; color: var(--glow); }
 .shot.on .ai { color: #a0522d; }
 @media (max-width: 600px) { .gallery { grid-template-columns: repeat(2, 1fr); gap: 12px; } }
+
+/* ---------- learning ---------- */
+.learn-stats { display: flex; gap: 28px; }
+.learn-stats div { display: grid; }
+.learn-stats b { font-family: var(--serif); font-weight: 400; font-size: 56px; line-height: 1; letter-spacing: -0.02em; }
+.learn-stats span { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .1em; }
+.lessons { display: grid; gap: 2px; margin-top: 10px; }
+.lesson {
+  display: grid; grid-template-columns: 18px 1fr auto; gap: 12px; align-items: start; padding: 12px 10px;
+  border-radius: 14px; border: 1px solid transparent; transition: background .2s var(--ease), border-color .2s var(--ease);
+  animation: fade .4s var(--ease) both;
+}
+.lesson:hover, .lesson:focus-within { background: var(--surface-2); border-color: var(--line); }
+.lesson .src { font-size: 11px; padding-top: 4px; color: var(--glow); }
+.lesson.you .src { color: var(--ink); }
+.lesson textarea { width: 100%; resize: none; overflow: hidden; border: 0; outline: 0; background: transparent; padding: 0; font-size: 15px; line-height: 1.5; }
+.lesson small { display: block; color: var(--faint); font-size: 12px; margin-top: 2px; }
+.lesson .acts { display: flex; gap: 2px; opacity: 0; transition: opacity .2s; }
+.lesson:hover .acts, .lesson:focus-within .acts { opacity: 1; }
+@media (hover: none) { .lesson .acts { opacity: 1; } }
+.lesson .save { display: none; }
+.lesson.dirty .save { display: inline-grid; color: var(--ok); }
+
+/* feedback on finished videos */
+.rate { display: flex; gap: 8px; }
+.rate input { position: absolute; opacity: 0; pointer-events: none; }
+.rate label {
+  height: 42px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line-2); display: inline-flex; align-items: center; gap: 8px;
+  cursor: pointer; color: var(--ink-2); font-size: 14px; transition: all .2s var(--ease);
+}
+.rate label:hover { background: var(--surface-2); }
+.rate input:checked + label { background: var(--ink); color: #0a0a0a; border-color: var(--ink); font-weight: 600; }
+.metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.metrics label { display: grid; gap: 6px; font-size: 12px; color: var(--muted); }
+.learned-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); text-decoration: none; margin-top: 12px; }
+.learned-chip b { color: var(--glow); font-weight: 500; }
+.learned-chip:hover { color: var(--ink); }
+@media (max-width: 600px) { .learn-stats b { font-size: 44px; } .metrics { grid-template-columns: 1fr 1fr 1fr; } }
+.knob.is-on { background: var(--ink); }
+.knob.is-on::after { transform: translateX(16px); background: #0a0a0a; }

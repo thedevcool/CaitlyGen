@@ -42,6 +42,7 @@
     </p>
     <h1 class="title">{{ script.title if script else 'Shaping your idea…' }}</h1>
     {% if script and script.angle %}<p class="angle">{{ script.angle }}</p>{% endif %}
+    {% if job.data.lessons_used %}<a class="learned-chip" href="/learning"><b>✦</b> Written with {{ job.data.lessons_used }} thing{{ 's' if job.data.lessons_used != 1 }} CaitlyGen learned from you</a>{% endif %}
 
     {% set order = ['script', 'voice', 'avatar', 'edit', 'done'] %}
     {% set now = 'script' if writing else ('done' if s == 'done' else (job.stage or ('voice' if rendering else 'script'))) %}
@@ -55,6 +56,28 @@
     {% if s == 'failed' %}<p class="note" style="margin-top:22px">{{ job.error }}</p>{% endif %}
     {% if rendering %}<p class="muted" style="margin-top:22px">You can close this tab. An email arrives when it's ready.</p>{% endif %}
     {% if writing %}<p class="muted" style="margin-top:22px">About a minute. You'll get an email when the script is ready to review.</p>{% endif %}
+
+    {% if s == 'done' %}
+    {% set fb = job.data.feedback or {} %}{% set m = fb.metrics or {} %}
+    <form id="feedback" method="post" action="/jobs/{{ job.id }}/feedback" class="panel" style="margin-top:30px">
+      <h2 class="section">How did it turn out?</h2>
+      <div class="rate">
+        <input type="radio" name="rating" id="r-up" value="1" {{ 'checked' if fb.rating == 1 }}><label for="r-up">👍 Keep this style</label>
+        <input type="radio" name="rating" id="r-down" value="-1" {{ 'checked' if fb.rating == -1 }}><label for="r-down">👎 Not quite</label>
+      </div>
+      <textarea class="input" name="note" rows="2" placeholder="What would make the next one better? (optional)" style="height:auto;padding:12px 16px;margin-top:14px;resize:vertical">{{ fb.note or '' }}</textarea>
+      <p class="field-label" style="margin:18px 0 8px">After posting, come back and add how it did</p>
+      <div class="metrics">
+        <label>Views<input class="input" name="views" inputmode="numeric" placeholder="e.g. 12k" value="{{ m.views or '' }}"></label>
+        <label>Likes<input class="input" name="likes" inputmode="numeric" placeholder="e.g. 840" value="{{ m.likes or '' }}"></label>
+        <label>Sales / DMs<input class="input" name="sales" inputmode="numeric" placeholder="e.g. 9" value="{{ m.sales or '' }}"></label>
+      </div>
+      <div class="submit-row" style="margin-top:16px">
+        <span class="faint small">{{ 'CaitlyGen has learned from this video.' if 'feedback' in (job.data.learned or []) else 'CaitlyGen learns from this, about $' ~ ('%.2f' % prices.learn_per_call) ~ '.' }}</span>
+        <button class="btn sm">Save</button>
+      </div>
+    </form>
+    {% endif %}
 
     {% if script and s in ('review', 'failed', 'done') %}
       {% if s == 'done' %}

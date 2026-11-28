@@ -31,6 +31,7 @@ The voice, lip and transcription models are open source (Chatterbox, LatentSync,
 | Voice clone + speech, 30s | ~$0.02 | ~$0.02 |
 | Lip-sync / animation | $0.20 flat up to 40s | ~$0.20 per second on camera (~$4 for 20s) |
 | Online research (on by default) | ~$0.20 | ~$0.20 |
+| Learning from your edits and ratings | ~$0.04 each | ~$0.04 each |
 | Editing, captions, product shots | $0 | $0 |
 | Hosting (your computer) and email (Gmail) | $0 | $0 |
 | **30-second video** | **≈ $0.55** | **≈ $4.50** |
@@ -128,6 +129,23 @@ On the new-video page, **AI scene shots** makes two lifestyle shots of your prod
 
 Image models: Nano Banana for realistic stills and edits that keep the product exact, FLUX schnell for cheap drafts (both on fal.ai). Change them with `CG_MODEL_IMAGE_BEST`, `CG_MODEL_IMAGE_EDIT` and `CG_MODEL_IMAGE_FAST`.
 
+### Learning: it gets better the more you use it
+
+CaitlyGen learns your taste from two things:
+
+- **Your edits.** When you approve a script you changed, it compares its draft with your version: the hook you rewrote, the lines you cut, the words you always add, how you close.
+- **Your results.** On every finished video you can tap 👍 or 👎, leave a note, and later add views, likes and sales or DMs after posting. Results count more than edits.
+
+Each time, it updates a short **playbook** of lessons (about $0.04). Every new script is written with that playbook plus your best-performing past scripts as references for voice and rhythm. A script page shows "✦ Written with 6 things CaitlyGen learned from you".
+
+The **Learning** page shows the playbook. You can:
+- add your own rules (● marked; CaitlyGen never changes them),
+- edit or delete any learned lesson (✦ marked; editing one makes it yours),
+- see which videos it treats as its best references and what it learned recently,
+- pause it, or wipe it and start over.
+
+To be clear about what this is: the AI models aren't retrained. The playbook and your best scripts are memory that's given to the writer every time. That's why it works from the first edit, costs cents, and stays fully under your control.
+
 ## Running it on a small server (next to other apps)
 
 CaitlyGen is light: one Python process, a SQLite file and a `data/` folder. The heavy AI runs on fal.ai. Your server only does the editing with ffmpeg, about a minute of CPU per 30s video, one video at a time.
@@ -165,6 +183,7 @@ caitlygen/
   worker.py           background thread: one job at a time
   config.py           settings, model IDs, prices
   costs.py            estimates, the prepaid wallet, balance alerts
+  learning.py         self-learning playbook from edits and results
   db.py               SQLite: jobs, top-ups, spend ledger
   notify.py           email over SMTP
   providers/llm.py    script writer (Claude, structured output)

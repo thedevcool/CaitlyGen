@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from .. import costs, db, notify
+from .. import costs, db, learning, notify
 from ..config import settings
 from ..providers import fal, llm, research
 from . import captions, images, media
@@ -80,11 +80,14 @@ def prepare(job: dict) -> None:
         products = [Path(p) for p in data["products"]]
 
     db.update_job(jid, stage="script")
+    playbook, n_lessons = learning.prompt_block(exclude_job=jid)
     costs.check(settings.prices.llm_per_call, "Writing the script")
-    script = llm.write_script(brief, products, presenter, data["target_seconds"], notes, labels)
+    script = llm.write_script(brief, products, presenter, data["target_seconds"], notes, labels, playbook)
     costs.charge(jid, "script", settings.prices.llm_per_call)
 
     data["script"] = script.model_dump()
+    data["draft_script"] = script.model_dump()  # kept so CaitlyGen can learn from your edits
+    data["lessons_used"] = n_lessons
     data["brief_used"] = brief
     est = costs.estimate_render(data["script"], job["mode"])
     if data.get("auto_approve"):

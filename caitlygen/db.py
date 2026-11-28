@@ -40,6 +40,10 @@ CREATE TABLE IF NOT EXISTS images (        -- the image studio gallery
     path TEXT NOT NULL DEFAULT '',
     error TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS kv (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS credits (       -- money you prepaid (top-ups)
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     at REAL NOT NULL,
@@ -210,3 +214,16 @@ def update_image(image_id: str, **fields: Any) -> None:
 def delete_image(image_id: str) -> None:
     with _lock, _conn() as c:
         c.execute("DELETE FROM images WHERE id=?", (image_id,))
+
+
+# ------------------------------------------------------------------ small key/value store (learning playbook)
+def get_kv(key: str, default: Any = None) -> Any:
+    with _conn() as c:
+        r = c.execute("SELECT value FROM kv WHERE key=?", (key,)).fetchone()
+    return json.loads(r["value"]) if r else default
+
+
+def set_kv(key: str, value: Any) -> None:
+    with _lock, _conn() as c:
+        c.execute("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                  (key, json.dumps(value)))

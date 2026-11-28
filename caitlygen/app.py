@@ -17,7 +17,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
 
-from . import costs, db, worker
+from . import costs, db, learning, worker
 from .config import settings
 from .pipeline import images, media
 from .providers import fal
@@ -321,8 +321,75 @@ def save_script(job_id: str, script_json: str = Form(...), action: str = Form("a
     data["script"] = {**data.get("script", {}), **script}
     est = costs.estimate_render(data["script"], job["mode"])
     status = "queued" if action == "approve" else "review"
+    if action == "approve" and data.get("draft_script"):
+        # Learn from what you changed, then treat this version as the new baseline.
+        evidence = learning.edit_evidence(data["draft_script"], data["script"])
+        if evidence:
+            learning.enqueue(job_id, "edit", evidence)
+        data["draft_script"] = data["script"]
     db.update_job(job_id, data=data, estimate_usd=est["total"], status=status, error="")
     return RedirectResponse(f"/jobs/{job_id}", status_code=303)
+
+
+def _count(v: str) -> int | None:
+    v = v.strip().lower().replace(",", "")
+    if not v:
+        return None
+    mult = 1000 if v.endswith("k") else 1_000_000 if v.endswith("m") else 1
+    try:
+        return max(0, int(float(v.rstrip("km")) * mult))
+    except ValueError:
+        raise HTTPException(400, "Use plain numbers for views, likes and sales (like 1200 or 1.2k).")
+
+
+@app.post("/jobs/{job_id}/feedback")
+def job_feedback(job_id: str, rating: int = Form(0), note: str = Form(""),
+                 views: str = Form(""), likes: str = Form(""), sales: str = Form("")):
+    """Your verdict and real-world numbers: the strongest signal CaitlyGen learns from."""
+    job = _job_or_404(job_id)
+    if job["status"] != "done":
+        raise HTTPException(409, "Rate a video once it's finished.")
+    data = job["data"]
+    fb = data.setdefault("feedback", {})
+    before = json.dumps(fb, sort_keys=True)
+    if rating in (-1, 0, 1):
+        fb["rating"] = rating or fb.get("rating", 0)
+    if note.strip():
+        fb["note"] = note.strip()[:500]
+    metrics = {k: _count(v) for k, v in (("views", views), ("likes", likes), ("sales", sales))}
+    fb["metrics"] = {**fb.get("metrics", {}), **{k: v for k, v in metrics.items() if v is not None}}
+    db.update_job(job_id, data=data)
+    if json.dumps(fb, sort_keys=True) != before:
+        learning.enqueue(job_id, "feedback")
+    return RedirectResponse(f"/jobs/{job_id}#feedback", status_code=303)
+
+
+# ------------------------------------------------------------------ learning
+@app.get("/learning")
+def learning_page(request: Request):
+    pb = learning.load()
+    return TEMPLATES.TemplateResponse(request, "learning.html", {
+        "pb": pb, "stats": learning.stats(), "examples": learning.best_examples(3), "score": learning.score,
+        "remaining": costs.balance(), "credit": costs.credit(), "mock": settings.mock, "active": "learning",
+        "price": settings.prices.learn_per_call,
+    })
+
+
+@app.post("/learning")
+def learning_update(action: str = Form(...), lesson_id: str = Form(""), text: str = Form("")):
+    if action == "add":
+        learning.add_rule(text)
+    elif action == "edit":
+        learning.edit_lesson(lesson_id, text)
+    elif action == "delete":
+        learning.delete_lesson(lesson_id)
+    elif action in ("on", "off"):
+        learning.set_enabled(action == "on")
+    elif action == "reset":
+        learning.reset()
+    else:
+        raise HTTPException(400, "Unknown action.")
+    return RedirectResponse("/learning", status_code=303)
 
 
 @app.post("/jobs/{job_id}/rewrite")

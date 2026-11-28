@@ -184,3 +184,88 @@ def test_budget_guard(env, monkeypatch):
     costs.check(0.5, "small job")  # fits in $10
     twin = costs.estimate_render({"segments": [{"visual": "avatar", "product_index": 0, "say": "word " * 78}]}, "video")
     assert twin["total"] < 0.5  # a 30s digital-twin video is well under a dollar
+
+
+def test_learning_loop(env):
+    tmp, client, worker = env
+    from caitlygen import db, learning
+
+    learning.wait_idle()
+    learning.reset()
+    files = [("avatar", ("me.mp4", (tmp / "me.mp4").read_bytes())),
+             ("products", ("p0.png", (tmp / "p0.png").read_bytes()))]
+
+    def new_job():
+        r = client.post("/jobs", files=files, data={"brief": "Shea butter ad.", "target_seconds": "15"},
+                        follow_redirects=False)
+        job_id = r.headers["location"].rsplit("/", 1)[1]
+        return _run_until(worker, "review", db, job_id)
+
+    # 1. Learn from an edit.
+    job = new_job()
+    assert job["data"]["lessons_used"] == 0
+    segs = job["data"]["script"]["segments"]
+    segs[0]["say"] = "Abeg, stop scrolling for two seconds."
+    client.post(f"/jobs/{job['id']}/script", data={"script_json": json.dumps({"segments": segs}), "action": "approve"})
+    learning.wait_idle()
+    pb = learning.load()
+    assert any("Abeg, stop scrolling" in l["text"] for l in pb["lessons"]), pb
+    assert pb["events"][0]["kind"] == "edit"
+
+    # 2. The next script is written with what was learned.
+    job2 = new_job()
+    assert job2["data"]["lessons_used"] >= 1
+    block, n = learning.prompt_block()
+    assert "Abeg, stop scrolling" in block and n >= 1
+
+    # Approving without changes teaches nothing new.
+    events_before = len(learning.load()["events"])
+    client.post(f"/jobs/{job2['id']}/script",
+                data={"script_json": json.dumps({"segments": job2["data"]["script"]["segments"]}), "action": "approve"})
+    learning.wait_idle()
+    assert len(learning.load()["events"]) == events_before
+
+    # 3. Learn from results: rate the first video and add its numbers.
+    job = _run_until(worker, "done", db, job["id"], limit=10)
+    assert job["status"] == "done", job["error"]
+    page = client.get(f"/jobs/{job['id']}")
+    assert "How did it turn out?" in page.text and "learned from you" not in page.text  # draft had no lessons
+    r = client.post(f"/jobs/{job['id']}/feedback", data={"rating": "1", "note": "Love the pidgin hook", "views": "1.2k",
+                                                         "likes": "90", "sales": ""}, follow_redirects=False)
+    assert r.status_code == 303
+    learning.wait_idle()
+    job = db.get_job(job["id"])
+    assert job["data"]["feedback"]["metrics"] == {"views": 1200, "likes": 90}
+    assert "feedback" in job["data"]["learned"]
+    assert learning.best_examples()[0]["id"] == job["id"]
+    assert "Past scripts that did well" in learning.prompt_block()[0]
+    assert client.post(f"/jobs/{job['id']}/feedback", data={"views": "lots"}).status_code == 400
+
+    # 4. You stay in control: your rules, edits, pause, reset.
+    client.post("/learning", data={"action": "add", "text": "Always end with DM me to order"})
+    pb = learning.load()
+    mine = next(l for l in pb["lessons"] if l["source"] == "you")
+    learned = next(l for l in pb["lessons"] if l["source"] == "learned")
+    client.post("/learning", data={"action": "edit", "lesson_id": learned["id"], "text": "Open in Pidgin"})
+    assert next(l for l in learning.load()["lessons"] if l["id"] == learned["id"])["source"] == "you"
+    client.post("/learning", data={"action": "delete", "lesson_id": mine["id"]})
+    assert all(l["id"] != mine["id"] for l in learning.load()["lessons"])
+    page = client.get("/learning")
+    assert page.status_code == 200 and "Open in Pidgin" in page.text
+    client.post("/learning", data={"action": "off"})
+    assert learning.prompt_block() == ("", 0)
+    client.post("/learning", data={"action": "on"})
+    client.post("/learning", data={"action": "reset"})
+    assert learning.load()["lessons"] == []
+
+
+def test_edit_evidence():
+    from caitlygen import learning
+
+    a = {"segments": [{"visual": "avatar", "say": "Hello there."}, {"visual": "product", "say": "Look."}]}
+    b = {"segments": [{"visual": "avatar", "say": "Abeg, look."}, {"visual": "avatar", "say": "Look."},
+                      {"visual": "avatar", "say": "DM me."}]}
+    ev = learning.edit_evidence(a, b)
+    assert "BEFORE: Hello there." in ev and "AFTER: Abeg, look." in ev
+    assert "shot changed from product to avatar" in ev and "ADDED line: DM me." in ev
+    assert learning.edit_evidence(a, a) == ""

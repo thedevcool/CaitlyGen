@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Learning · CaitlyGen{% endblock %}
+{% block body %}
+<section class="hero fade">
+  <div>
+    <p class="eyebrow">Learning</p>
+    <h1 class="display">It learns<br><em>how you sound.</em></h1>
+    <p class="lede">Every script you edit and every video you rate teaches CaitlyGen your taste. It keeps what it learns as a short playbook, and writes every new script with it. Read it, change it, or switch it off.</p>
+  </div>
+  <div class="learn-stats">
+    <div><b>{{ stats.lessons }}</b><span>lessons</span></div>
+    <div><b>{{ stats.videos }}</b><span>videos learned from</span></div>
+  </div>
+</section>
+
+<div class="grid-2 fade fade-2" style="align-items:start">
+  <div class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:6px">
+      <h2 class="section" style="margin:0">Playbook</h2>
+      <form method="post" action="/learning">
+        <input type="hidden" name="action" value="{{ 'off' if pb.enabled else 'on' }}">
+        <button class="switch" style="padding:0;border:0;background:none;color:inherit;cursor:pointer" title="Use the playbook when writing">
+          <span class="txt small muted">{{ 'In use' if pb.enabled else 'Paused' }}</span>
+          <span class="knob {{ 'is-on' if pb.enabled }}"></span>
+        </button>
+      </form>
+    </div>
+    {% if pb.lessons %}
+    <div class="lessons">
+      {% for l in pb.lessons %}
+      <form method="post" action="/learning" class="lesson {{ l.source }}">
+        <input type="hidden" name="lesson_id" value="{{ l.id }}">
+        <span class="src" title="{{ 'Your rule' if l.source == 'you' else 'Learned' }}">{{ '●' if l.source == 'you' else '✦' }}</span>
+        <div class="body">
+          <textarea name="text" rows="1" aria-label="Lesson">{{ l.text }}</textarea>
+          <small>{{ 'Your rule' if l.source == 'you' else l.evidence }}</small>
+        </div>
+        <span class="acts">
+          <button class="icon-btn save" name="action" value="edit" title="Save">✓</button>
+          <button class="icon-btn" name="action" value="delete" title="Forget this">✕</button>
+        </span>
+      </form>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="faint" style="margin:14px 0 0">Nothing yet. Edit a script and approve it, or rate a finished video, and the first lessons appear here.</p>
+    {% endif %}
+
+    <form method="post" action="/learning" class="inline-form" style="margin-top:18px">
+      <input type="hidden" name="action" value="add">
+      <input class="input" name="text" placeholder="Add your own rule, e.g. Always end with ‘DM me to order’" required>
+      <button class="btn ghost">Add</button>
+    </form>
+    <p class="faint small" style="margin:12px 0 0">● your rules are never changed by CaitlyGen. ✦ learned lessons are refined as it sees more. Editing a learned lesson makes it yours.</p>
+  </div>
+
+  <div style="display:grid;gap:20px">
+    <div class="panel">
+      <h2 class="section">Its best references</h2>
+      {% if examples %}
+      <div class="rows">
+        {% for j in examples %}
+        <div class="row-item"><a href="/jobs/{{ j.id }}">{{ j.data.script.title }}</a>
+          <span class="amt">{% set m = j.data.feedback.metrics or {} %}{% if m.views %}{{ '{:,}'.format(m.views) }} views · {% endif %}{{ '👍' if (j.data.feedback.rating or 0) > 0 else '' }}</span></div>
+        {% endfor %}
+      </div>
+      <p class="faint small" style="margin:12px 0 0">Your top-rated, best-performing videos. New scripts copy their voice and rhythm.</p>
+      {% else %}
+      <p class="faint" style="margin:0">Rate finished videos and add their numbers after posting. The best ones become references.</p>
+      {% endif %}
+    </div>
+
+    <div class="panel">
+      <h2 class="section">Recently learned</h2>
+      {% if pb.events %}
+      <div class="rows">
+        {% for e in pb.events[:8] %}
+        <div class="row-item" style="display:grid;gap:2px">
+          <span>{{ e.summary }}</span>
+          <a class="faint small" href="/jobs/{{ e.job_id }}">{{ 'From your edits' if e.kind == 'edit' else 'From your rating and results' }}</a>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}<p class="faint" style="margin:0">No learning yet.</p>{% endif %}
+    </div>
+
+    <details class="more">
+      <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>How it works and what it costs</summary>
+      <div class="inner muted small" style="line-height:1.7">
+        Each time you approve an edited script, or rate a video or add its numbers, CaitlyGen compares what changed and updates the playbook. That costs about ${{ '%.2f' % price }} from your credit. Results count more than edits, and repeated patterns more than one-offs. The AI models aren't retrained: the playbook and your best scripts are given to the writer every time, so it improves with every video you make.
+        <form method="post" action="/learning" onsubmit="return confirm('Forget everything CaitlyGen has learned? Your videos are kept.')" style="margin-top:12px">
+          <input type="hidden" name="action" value="reset">
+          <button class="btn ghost sm">Start learning from scratch</button>
+        </form>
+      </div>
+    </details>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll('.lesson textarea').forEach(t => {
+  const grow = () => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
+  const form = t.closest('form'), orig = t.value;
+  t.addEventListener('input', () => { grow(); form.classList.toggle('dirty', t.value !== orig); });
+  requestAnimationFrame(grow);
+});
+</script>
+{% endblock %}
