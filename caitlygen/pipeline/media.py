@@ -171,7 +171,8 @@ def retime(audio: Path, speed: float, out: Path) -> Path:
 
 
 def finish(video: Path, out: Path, ass_file: Path | None = None, look: str = "", progress_bar: bool = False,
-           music: Path | None = None, music_volume: float = 0.18) -> Path:
+           music: Path | None = None, music_volume: float = 0.18,
+           sfx: list[tuple[Path, float]] | None = None) -> Path:
     """Final pass: colour look, captions and titles, progress bar, music ducked under the voice, loudness."""
     total = duration(video)
     vf = []
@@ -192,6 +193,15 @@ def finish(video: Path, out: Path, ass_file: Path | None = None, look: str = "",
                  f"[v2][duck]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11[a]")
     else:
         audio = "[0:a]loudnorm=I=-14:TP=-1.5:LRA=11[a]"
+    if sfx:  # effects sit on top of voice and music, never ducked
+        base = args.count("-i")  # index of the first effect input
+        for path, _ in sfx:
+            args += ["-i", str(path)]
+        audio = audio.replace("[a]", "[mix]")
+        delays = "".join(f"[{base + k}:a]adelay={int(at * 1000)}|{int(at * 1000)},volume=0.8[s{k}];"
+                         for k, (_, at) in enumerate(sfx))
+        audio += ";" + delays + "[mix]" + "".join(f"[s{k}]" for k in range(len(sfx))) + \
+            f"amix=inputs={len(sfx) + 1}:duration=first:normalize=0,alimiter=limit=0.95[a]"
     graph = f"[0:v]{','.join(vf) or 'null'}[v];{audio}"
     run([*args, "-filter_complex", graph, "-map", "[v]", "-map", "[a]", "-t", f"{total:.3f}",
          *VCODEC, *ACODEC, "-movflags", "+faststart", str(out)])
@@ -222,4 +232,105 @@ def mock_edit(ref: Path, out: Path, w: int, h: int) -> Path:
     """Test-mode stand-in for an image edit: the reference, reframed with a warm grade."""
     run(["-i", str(ref), "-vf", f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},"
          "eq=saturation=1.2:gamma=1.05,colorbalance=rs=.08:bs=-.05,vignette", "-frames:v", "1", "-q:v", "3", str(out)])
+    return out
+
+
+# ------------------------------------------------------------------ holds, transitions
+def pad_audio(audio: Path, seconds: float, out: Path) -> Path:
+    """Add a pause after a line (lets a shot breathe)."""
+    if seconds <= 0:
+        return audio
+    run(["-i", str(audio), "-af", f"apad=pad_dur={seconds:.2f}", "-ac", "1", "-ar", "44100", str(out)])
+    return out
+
+
+def assemble(clips: list[Path], lengths: list[float], transitions: list[str | None], out: Path,
+             dur: float = 0.3) -> Path:
+    """Join clips with a transition into each one (None = hard cut). Voice timing never shifts:
+    each clip's last frame is held under the transition, and audio is joined end to end."""
+    if not any(transitions[1:]):
+        return concat_clips(clips, out)
+    one_frame = 1 / FPS
+    d = [dur if t else one_frame for t in transitions] + [0.0]
+    args: list[str] = []
+    for c in clips:
+        args += ["-i", str(c)]
+    parts = [f"[{i}:v]tpad=stop_mode=clone:stop_duration={d[i + 1]:.3f},settb=AVTB,fps={FPS},format=yuv420p[v{i}]"
+             for i in range(len(clips))]
+    prev, offset = "v0", 0.0
+    for i in range(1, len(clips)):
+        offset += lengths[i - 1]
+        kind = transitions[i] or "fade"
+        parts.append(f"[{prev}][v{i}]xfade=transition={kind}:duration={d[i]:.3f}:offset={offset:.3f}[x{i}]")
+        prev = f"x{i}"
+    audio = "".join(f"[{i}:a]" for i in range(len(clips))) + f"concat=n={len(clips)}:v=0:a=1[a]"
+    run([*args, "-filter_complex", ";".join(parts) + ";" + audio, "-map", f"[{prev}]", "-map", "[a]",
+         "-t", f"{sum(lengths):.3f}", *VCODEC, *ACODEC, str(out)])
+    return out
+
+
+# ------------------------------------------------------------------ sound effects (synthesised, no licences)
+SFX_RECIPES = {
+    "whoosh": "anoisesrc=d=0.55:c=pink:a=0.7,highpass=f=350,lowpass=f=6000,afade=t=in:d=0.3,afade=t=out:st=0.3:d=0.25",
+    "pop": "sine=f=520:d=0.12,asetrate=44100*1.6,aresample=44100,afade=t=out:st=0.01:d=0.11,volume=0.9",
+    "ding": "sine=f=1320:d=1.1,afade=t=out:st=0.02:d=1.05:curve=exp,volume=0.55",
+    "click": "anoisesrc=d=0.035:c=white:a=0.9,highpass=f=2500,afade=t=out:d=0.035",
+    "boom": "sine=f=52:d=0.8,afade=t=out:st=0.04:d=0.75:curve=exp,volume=2.2,lowpass=f=180",
+}
+
+
+def sfx_file(name: str, cache: Path) -> Path | None:
+    if name not in SFX_RECIPES:
+        return None
+    out = cache / f"sfx_{name}.wav"
+    if not out.exists():
+        run(["-f", "lavfi", "-i", SFX_RECIPES[name], "-ac", "2", "-ar", "44100", str(out)])
+    return out
+
+
+# ------------------------------------------------------------------ background replacement
+def backdrop_image(spec: str, product: Path | None, colour: str | None, out: Path) -> Path:
+    """A still backdrop at video size (product photo or flat colour)."""
+    W, H = settings.width, settings.height
+    if product is not None:
+        run(["-i", str(product), "-vf", f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+             "boxblur=6:1,eq=brightness=-0.04", "-frames:v", "1", str(out)])
+    else:
+        run(["-f", "lavfi", "-i", f"color=c={colour or '0x0b0b0b'}:s={W}x{H}", "-frames:v", "1", str(out)])
+    return out
+
+
+def replace_background(fg: Path, out: Path, key: str, backdrop: Path | None, blur_source: Path | None = None) -> Path:
+    """Put the presenter on a new background.
+    key: 'green' / 'blue' = chroma key a real screen; 'alpha' = footage already has transparency."""
+    W, H = settings.width, settings.height
+    cover = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}"
+    if key == "alpha":
+        cut = f"[0:v]{cover},format=yuva420p[fg]"
+    else:
+        colour = "0x00d639" if key == "green" else "0x1a5cff"
+        cut = (f"[0:v]{cover},chromakey={colour}:0.14:0.08,despill=type={'green' if key == 'green' else 'blue'},"
+               f"format=yuva420p[fg]")
+    if backdrop is not None:
+        bg_in = ["-loop", "1", "-i", str(backdrop)]
+        bg = f"[1:v]{cover},setsar=1[bg]"
+    else:  # 'portrait mode': the original footage, blurred, behind the sharp presenter
+        bg_in = ["-i", str(blur_source or fg)]
+        bg = f"[1:v]{cover},boxblur=22:2,eq=brightness=-0.06[bg]"
+    run(["-i", str(fg), *bg_in, "-filter_complex", f"{cut};{bg};[bg][fg]overlay=0:0:shortest=1,format=yuv420p[v]",
+         "-map", "[v]", "-map", "0:a?", *VCODEC, *ACODEC, str(out)])
+    return out
+
+
+def has_alpha(path: Path) -> bool:
+    v = next((s for s in probe(path)["streams"] if s.get("codec_type") == "video"), {})
+    fmt = v.get("pix_fmt", "")
+    return any(x in fmt for x in ("yuva", "rgba", "argb", "bgra", "abgr", "gbrap", "ya8", "ya16"))
+
+
+def to_alpha_mov(src: Path, out: Path) -> Path:
+    """Normalise a cut-out clip to a .mov that keeps its transparency (VP8/VP9 need libvpx to decode alpha)."""
+    v = next((s for s in probe(src)["streams"] if s.get("codec_type") == "video"), {})
+    dec = {"vp9": ["-c:v", "libvpx-vp9"], "vp8": ["-c:v", "libvpx"]}.get(v.get("codec_name", ""), [])
+    run([*dec, "-i", str(src), "-an", "-c:v", "png", "-pix_fmt", "rgba", str(out)])
     return out

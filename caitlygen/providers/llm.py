@@ -165,6 +165,16 @@ def learn(current: list[dict], fixed_rules: list[str], evidence: str, max_lesson
 
 
 # ------------------------------------------------------------------ director
+class DirSegment(Segment):
+    transition: Literal["cut", "fade", "slide", "slideup", "zoom", "whip", "wipe", "dissolve", "circle"] = Field(
+        description="Transition INTO this line from the previous one. 'cut' for most lines; use effects sparingly.")
+    hold: float = Field(description="Pause after the line in seconds: 0, 0.5 or 1. Lets a product shot breathe.")
+    sticker: Literal["none", "arrow", "circle", "star", "heart", "check", "sparkle", "badge"]
+    sticker_text: str = Field(description="Text for a 'badge' sticker (1-3 words), else empty.")
+    sticker_pos: Literal["tr", "tl", "center", "br", "bl"]
+    sfx: Literal["none", "whoosh", "pop", "ding", "click", "boom"] = Field(description="Sound effect at the start of this line.")
+
+
 class EditPlan(BaseModel):
     caption_style: Literal["pop", "karaoke", "clean", "boxed", "none"]
     caption_position: Literal["lower", "middle"]
@@ -175,12 +185,16 @@ class EditPlan(BaseModel):
     pace: Literal["normal", "brisk", "fast"] = Field(description="Speech speed: 1.0x, 1.1x, 1.2x.")
     hook_title: str = Field(description="On-screen text over the first seconds; empty for none.")
     cta_text: str = Field(description="End card text; empty for none.")
-    music_volume: float = Field(description="0 to 1. Music is only heard if the creator uploaded a track.")
+    music_volume: float = Field(description="0 to 1. Music is only heard if a track is chosen.")
+    background: Literal["original", "green", "blue", "ai"] = Field(
+        description="'green'/'blue' only if the presenter was filmed on that colour screen; 'ai' cuts out any footage (paid).")
+    backdrop: str = Field(description="What goes behind the presenter when background isn't original: 'blur', "
+                                      "'product:N', or 'color:black|white|cream|blush|sky|sage'.")
 
 
 class DirectorTake(BaseModel):
     reply: str = Field(description="One or two short sentences to the creator: what you changed, or why you didn't.")
-    segments: list[Segment] = Field(description="The full script after your changes (unchanged lines included).")
+    segments: list[DirSegment] = Field(description="The full script after your changes (unchanged lines included).")
     edit: EditPlan = Field(description="The full edit settings after your changes.")
     render_now: bool = Field(description="True only if the creator asked to render, export or make the video now.")
 
@@ -189,11 +203,14 @@ DIRECTOR_SYSTEM = """You are the director of a short UGC video ad. The creator t
 
 You can change:
 - The script lines: rewrite, shorten, lengthen, reorder, add or remove lines, change the shot for a line ('avatar' = presenter on camera, 'product' = cut to product photo N).
-- The edit: caption style (pop = bold word pops, karaoke = words fill as spoken, clean = calm sentence captions, boxed = text on a dark box, none), caption position, punch-in zooms, flash cuts, progress bar, colour look, pace, hook title, end card text, music volume.
+- Per line: the transition into it, a hold (pause) after it, a sticker (arrow, circle, star, heart, check, sparkle, or a text badge) with its position, and a sound effect at its start (whoosh, pop, ding, click, boom).
+- The edit: caption style (pop = bold word pops, karaoke = words fill as spoken, clean = calm sentence captions, boxed = text on a dark box, none), caption position, punch-in zooms, flash cuts, progress bar, colour look, pace, hook title, end card text, music volume, and the background behind the presenter (green/blue screen keying, AI cut-out, with a blur, product photo or colour behind).
 
 Rules:
 - Do exactly what was asked, plus only the small changes needed to make it work (e.g. shortening to hit a target length). Leave everything else as it is.
-- About 2.6 spoken words per second at normal pace; brisk is 1.1x, fast is 1.2x.
+- About 2.6 spoken words per second at normal pace; brisk is 1.1x, fast is 1.2x. Holds add to the length.
+- Taste: effects should help the message. A whoosh pairs with a slide or whip; a ding or check suits a benefit or result; an arrow or circle points at the product. Don't put an effect on every line.
+- You can't make new music; if asked, say they can generate a track in the Music section of the Edit panel.
 - Keep the script's facts honest: use only what is in the brief and the current script. No invented claims, prices or testimonials.
 - Product photo indexes must exist. If asked for something you can't do (new footage, a specific song, effects not listed), say so briefly in the reply and suggest the closest option.
 - Follow the creator's playbook below unless this instruction says otherwise.
@@ -202,7 +219,8 @@ Rules:
 
 def _mock_direct(message: str, segments: list[dict], edit_plan: dict) -> DirectorTake:
     m = message.lower()
-    segs = [Segment(**s) for s in segments]
+    segs = [DirSegment(**{"transition": "cut", "hold": 0.0, "sticker": "none", "sticker_text": "",
+                          "sticker_pos": "tr", "sfx": "none", **s}) for s in segments]
     e = dict(edit_plan)
     done = []
     for style in ("karaoke", "clean", "boxed", "pop"):
@@ -215,6 +233,13 @@ def _mock_direct(message: str, segments: list[dict], edit_plan: dict) -> Directo
         segs.pop(-2); done.append("cut a line")
     if "faster" in m or "fast pace" in m:
         e["pace"] = "brisk"; done.append("brisker pace")
+    if "whoosh" in m and len(segs) > 1:
+        segs[1].transition, segs[1].sfx = "slide", "whoosh"; done.append("slide + whoosh into line 2")
+    if "sticker" in m or "arrow" in m:
+        k = next((i for i, x in enumerate(segs) if x.visual == "product"), 0)
+        segs[k].sticker, segs[k].sticker_pos = "arrow", "tr"; done.append(f"arrow on line {k + 1}")
+    if "green screen" in m:
+        e["background"], e["backdrop"] = "green", "product:0"; done.append("green screen onto product 1")
     if "no captions" in m:
         e["caption_style"] = "none"; done.append("captions off")
     reply = "Test mode: " + (", ".join(done) if done else "I couldn't match that to a change.") + "."

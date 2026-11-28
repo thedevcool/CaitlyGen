@@ -33,6 +33,8 @@ The voice, lip and transcription models are open source (Chatterbox, LatentSync,
 | Online research (on by default) | ~$0.20 | ~$0.20 |
 | Learning from your edits and ratings | ~$0.04 each | ~$0.04 each |
 | Director instructions (optional) | ~$0.03 each | ~$0.03 each |
+| AI music track (optional) | ~$0.03 each | ~$0.03 each |
+| AI background cut-out (optional) | ~$0.02/s on camera, once | ~$0.02/s on camera, once |
 | Re-exporting after edit-only changes | $0 | $0 |
 | Editing, captions, product shots | $0 | $0 |
 | Hosting (your computer) and email (Gmail) | $0 | $0 |
@@ -136,7 +138,25 @@ Every render is loudness-normalised for social (−14 LUFS).
 
 **Re-exports are free.** Voice lines and the lip-synced footage are cached under a fingerprint of what made them. Change captions, look, music, titles or effects and re-render: only ffmpeg runs, and it costs $0. Change one line, and only that line's voice and the on-camera footage are made again. The bar at the bottom of the script page shows the real cost as you edit, including "free re-export" when nothing new needs making.
 
-What it doesn't do (yet), compared with CapCut: dragging clips on a timeline, transitions other than cuts and flashes, stickers and sound effects, a stock music library, and green-screen.
+**Per line**, under each line of the script:
+
+- **Transition in**: Cut, Fade, Slide, Slide up, Zoom, Whip, Wipe, Dissolve, Circle. Your voice never drifts out of sync: the outgoing shot's last frame is held under the transition, so timings stay exact.
+- **Hold**: +0.5s or +1s of pause after a line, to let a product shot breathe.
+- **Sticker**: Arrow, Circle (rings the thing you're pointing at), Star, Heart, Tick, Sparkle, or a **Text badge** with your words; five positions; pops in and wiggles. They're vector drawings, so they stay crisp and need no fonts or images.
+- **Sound effect** at the start of the line: Whoosh, Pop, Ding, Click, Boom. CaitlyGen synthesises them itself, so there are no licences to worry about. You hear a preview when you pick one.
+
+**Timeline**: drag shots on the timeline to reorder them, on desktop or phone. Blocks widen with holds and show ♪ for a sound, ★ for a sticker, and a warm edge for a transition.
+
+**Background (green screen)**:
+- **Green screen / Blue screen**: filmed in front of one? It's keyed out with spill removal, free.
+- **AI cut-out**: removes the background from any footage (BiRefNet on fal.ai, about $0.02 per second on camera, paid once and then cached).
+- Behind you: your own footage blurred (portrait mode), any product photo, or a colour (black, white, cream, blush, sky, sage). Switching backdrops later is free.
+
+**Music library**: every track you upload or generate is kept and reusable across videos, with a ▶ preview.
+- **Make a royalty-free track** from a mood (Upbeat pop, Chill lo-fi, Afrobeats, Amapiano, Acoustic, Cinematic, Hip-hop, Luxe house), plus anything specific you type. It's instrumental, about 40 seconds, CassetteAI on fal.ai, about $0.03 a track.
+- CaitlyGen doesn't ship a library of commercial songs: you'd need the rights to post them in ads. Generated or your own licensed tracks are safe to use.
+
+The Director knows all of these: "slide into line 2 with a whoosh, put an arrow on the product shot, green screen me onto photo 2".
 
 ### Research
 
@@ -216,6 +236,7 @@ caitlygen/
   config.py           settings, model IDs, prices
   costs.py            estimates, the prepaid wallet, balance alerts
   learning.py         self-learning playbook from edits and results
+  music.py            music library: uploads and AI-generated tracks
   db.py               SQLite: jobs, top-ups, spend ledger
   notify.py           email over SMTP
   providers/llm.py    script writer (Claude, structured output)

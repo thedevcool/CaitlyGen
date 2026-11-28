@@ -193,3 +193,35 @@ def edit_image(prompt: str, refs: list[Path], out: Path, aspect: str = "9:16") -
     result = _call_flexible(settings.models.image_edit, {"prompt": prompt, "image_urls": urls},
                             {"aspect_ratio": aspect, "num_images": 1, "output_format": "jpeg"})
     return _save_image(result, out)
+
+
+# ---------------------------------------------------------------- music and cut-outs
+def generate_music(prompt: str, seconds: int, out: Path) -> Path:
+    """Royalty-free instrumental from a mood prompt (CassetteAI on fal by default, ~$0.02/min)."""
+    if settings.mock:
+        media.run(["-f", "lavfi", "-i", f"sine=f=220:d={seconds}", "-f", "lavfi", "-i", f"sine=f=330:d={seconds}",
+                   "-filter_complex", "amix=inputs=2,volume=0.4,tremolo=f=2:d=0.6", "-ac", "2", str(out)])
+        return out
+    result = _call_flexible(settings.models.music, {"prompt": prompt}, {"duration": int(seconds)})
+    url = _find_url(result, ("audio_file", "audio", "audio_url"))
+    if not url:
+        raise RuntimeError(f"Music model returned no audio: {str(result)[:300]}")
+    raw = _download(url, out.with_suffix(".src"))
+    media.run(["-i", str(raw), "-vn", "-ac", "2", "-ar", "44100", "-b:a", "192k", str(out)])
+    raw.unlink(missing_ok=True)
+    return out
+
+
+def cutout_video(video: Path, out: Path) -> str:
+    """Remove the background from ordinary footage. Returns how to key the result: 'alpha' or 'green'."""
+    if settings.mock:
+        media.run(["-i", str(video), "-an", "-c:v", "png", "-pix_fmt", "rgb24", str(out)])
+        return "green"
+    result = _call(settings.models.cutout, {"video_url": _upload(video)})
+    url = _find_url(result, ("video",))
+    if not url:
+        raise RuntimeError(f"Background removal returned no video: {str(result)[:300]}")
+    raw = _download(url, out.with_suffix(".src"))
+    media.to_alpha_mov(raw, out)
+    raw.unlink(missing_ok=True)
+    return "alpha" if media.has_alpha(out) else "green"

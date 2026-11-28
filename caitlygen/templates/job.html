@@ -134,7 +134,7 @@
 
 {% macro editor() %}
 <div class="timeline" id="timeline" aria-hidden="true"></div>
-<div class="timeline-legend"><span>0s</span><span id="total">—</span></div>
+<div class="timeline-legend"><span>0s · drag shots to reorder</span><span id="total">—</span></div>
 <div class="lines" id="lines"></div>
 <button type="button" class="btn ghost sm add-line" id="add">+ Add a line</button>
 
@@ -161,18 +161,43 @@
     <label class="switch"><span class="txt">Flash cuts<small>A quick white flash into each new shot</small></span><input type="checkbox" name="flash_cuts" {{ 'checked' if ed.flash_cuts }}><span class="knob"></span></label>
     <label class="switch"><span class="txt">Progress bar<small>Thin bar along the top, keeps people watching</small></span><input type="checkbox" name="progress_bar" {{ 'checked' if ed.progress_bar }}><span class="knob"></span></label>
   </div>
-  <div class="erow" style="align-items:center">
+  <div class="erow">
+    <span class="elabel">Background</span>
+    <div style="display:grid;gap:12px">
+      <div class="seg-ctl seg-wrap">{% for k, v in backgrounds.items() %}<input type="radio" name="background" id="bg-{{ k }}" value="{{ k }}" {{ 'checked' if ed.background == k }}><label for="bg-{{ k }}">{{ v }}</label>{% endfor %}</div>
+      <p class="faint small bg-hint" style="margin:0">Green or blue screen: filmed in front of one? It's keyed out free. AI cut-out works on any footage, about ${{ '%.2f' % prices.cutout_per_sec }} per second on camera, once.</p>
+      <div class="drops" id="drops">
+        <input type="radio" name="backdrop" id="bd-blur" value="blur" {{ 'checked' if ed.backdrop == 'blur' }}><label for="bd-blur" class="drop-opt" title="Your footage, blurred"><i style="background-image:url(/media/{{ job.id }}/poster);filter:blur(4px)"></i><span>Blur</span></label>
+        {% for i in range(n_products) %}<input type="radio" name="backdrop" id="bd-p{{ i }}" value="product:{{ i }}" {{ 'checked' if ed.backdrop == 'product:' ~ i }}><label for="bd-p{{ i }}" class="drop-opt"><i style="background-image:url(/media/{{ job.id }}/product{{ i }})"></i><span>Photo {{ i + 1 }}</span></label>{% endfor %}
+        {% for name, hex in colours.items() %}<input type="radio" name="backdrop" id="bd-{{ name }}" value="color:{{ name }}" {{ 'checked' if ed.backdrop == 'color:' ~ name }}><label for="bd-{{ name }}" class="drop-opt"><i style="background:#{{ hex[2:] }}"></i><span>{{ name|capitalize }}</span></label>{% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="erow">
     <span class="elabel">Music</span>
-    <div class="music">
-      {% if music_name %}
-      <span class="track">♪ {{ music_name }}</span>
-      <input type="range" name="music_volume" min="0" max="0.6" step="0.02" value="{{ ed.music_volume }}" aria-label="Music volume">
-      <form method="post" action="/jobs/{{ job.id }}/music"><input type="hidden" name="remove" value="true"><button class="linkish">Remove</button></form>
-      {% else %}
-      <form method="post" action="/jobs/{{ job.id }}/music" enctype="multipart/form-data" class="file-chip btn ghost sm">Add a track<input type="file" name="music" accept="audio/*" onchange="this.form.submit()"></form>
-      <span class="faint small">Your own or licensed music. It dips under your voice automatically.</span>
-      <input type="hidden" name="music_volume" value="{{ ed.music_volume }}">
-      {% endif %}
+    <div class="music-lib">
+      <div class="tracks">
+        <div class="trk {{ 'on' if not job.data.music }}">
+          <span class="play" aria-hidden="true" style="display:grid;place-items:center;opacity:.4">–</span>
+          <form method="post" action="/jobs/{{ job.id }}/music"><input type="hidden" name="remove" value="true"><button>No music</button></form>
+        </div>
+        {% for t in library %}
+        <div class="trk {{ 'on' if job.data.music == t.path }}">
+          <button type="button" class="play" data-src="/music/{{ t.id }}.m4a" aria-label="Preview">▶</button>
+          <form method="post" action="/jobs/{{ job.id }}/music"><input type="hidden" name="track_id" value="{{ t.id }}"><button title="Use this track">{{ t.name }} <span class="faint">{{ t.seconds|round|int }}s{{ ' · AI' if t.source == 'ai' }}</span></button></form>
+        </div>
+        {% endfor %}
+      </div>
+      {% if job.data.music %}
+      <label class="vol"><span class="faint small">Volume</span><input type="range" name="music_volume" min="0" max="0.6" step="0.02" value="{{ ed.music_volume }}" aria-label="Music volume"></label>
+      {% else %}<input type="hidden" name="music_volume" value="{{ ed.music_volume }}">{% endif %}
+      <div class="gen">
+        <span class="faint small">Make a royalty-free track · ~${{ '%.2f' % prices.music_per_track }}</span>
+        <div class="moods">{% for k, v in moods.items() %}<button type="button" class="chip mood" data-mood="{{ k }}">{{ v }}</button>{% endfor %}</div>
+        <div class="inline-form"><input class="input" id="mood-extra" placeholder="Optional: anything specific, e.g. with soft saxophone"><span class="gen-status faint small" id="gen-status"></span></div>
+      </div>
+      <form method="post" action="/jobs/{{ job.id }}/music" enctype="multipart/form-data" class="file-chip linkish small" style="justify-self:start">or upload your own track<input type="file" name="music" accept="audio/*" onchange="this.form.submit()"></form>
     </div>
   </div>
 </section>
@@ -251,9 +276,12 @@
     tl.innerHTML = '';
     segs.forEach((s, i) => {
       const b = document.createElement('i');
-      b.style.flexGrow = secs(s.say);
+      b.style.flexGrow = secs(s.say) + (+s.hold || 0);
+      if (s.sticker && s.sticker !== 'none') b.dataset.st = '★';
+      if (s.sfx && s.sfx !== 'none') b.dataset.fx = '♪';
       if (s.visual === 'product') { b.className = 'prod'; b.style.backgroundImage = `url(/media/${ID}/product${s.product_index})`; }
       else b.className = 'you';
+      if (i && s.transition && s.transition !== 'cut') b.classList.add('tx');
       b.dataset.i = i; tl.appendChild(b);
     });
     const total = segs.reduce((a, s) => a + secs(s.say), 0);
@@ -271,6 +299,7 @@
       punch_ins: c('punch_ins'), flash_cuts: c('flash_cuts'), progress_bar: c('progress_bar'),
       hook_title: EP.querySelector('[name=hook_title]').value, cta_text: EP.querySelector('[name=cta_text]').value,
       music_volume: +(EP.querySelector('[name=music_volume]')?.value || 0.18),
+      background: v('background'), backdrop: v('backdrop'),
     };
   }
   let estTimer = null;
@@ -288,9 +317,74 @@
     }, 250);
   }
   EP.addEventListener('input', estimate); EP.addEventListener('change', estimate);
+  let player = null;
+  EP.querySelectorAll('.play').forEach(b => b.onclick = () => {
+    if (player && !player.paused && player.dataset.src === b.dataset.src) { player.pause(); b.textContent = '▶'; return; }
+    if (player) player.pause(); EP.querySelectorAll('.play').forEach(x => x.textContent = '▶');
+    player = new Audio(b.dataset.src); player.dataset.src = b.dataset.src; player.volume = .7; player.play(); b.textContent = '❚❚';
+    player.onended = () => b.textContent = '▶';
+  });
+  EP.querySelectorAll('.mood').forEach(b => b.onclick = async () => {
+    const st = document.getElementById('gen-status');
+    EP.querySelectorAll('.mood').forEach(x => x.disabled = true); st.textContent = `Composing ${b.textContent}…`;
+    try {
+      const r = await fetch('/music/generate', { method: 'POST', headers: { accept: 'application/json' },
+        body: new URLSearchParams({ mood: b.dataset.mood, prompt: document.getElementById('mood-extra').value, seconds: 40, job_id: ID }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.detail || 'failed');
+      st.textContent = 'Done. Adding it…'; location.hash = 'edit'; location.reload();
+    } catch (e) { st.textContent = String(e.message || e); EP.querySelectorAll('.mood').forEach(x => x.disabled = false); }
+  });
+  function bgHint() {
+    const on = (EP.querySelector('[name=background]:checked') || {}).value !== 'original';
+    document.getElementById('drops').style.display = on ? '' : 'none';
+  }
+  EP.addEventListener('change', bgHint); bgHint();
+
+  // drag blocks on the timeline to reorder shots
+  let drag = null;
+  tl.addEventListener('pointerdown', e => {
+    const b = e.target.closest('i'); if (!b) return;
+    drag = { from: +b.dataset.i, el: b }; b.classList.add('dragging'); tl.setPointerCapture(e.pointerId); e.preventDefault();
+  });
+  tl.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const blocks = [...tl.children]; let to = blocks.length - 1;
+    for (let k = 0; k < blocks.length; k++) { const r = blocks[k].getBoundingClientRect(); if (e.clientX < r.left + r.width / 2) { to = k; break; } }
+    blocks.forEach((x, k) => x.classList.toggle('drop-before', k === to && to !== drag.from));
+    drag.to = to;
+  });
+  const endDrag = () => {
+    if (!drag) return;
+    const { from, to } = drag; drag = null;
+    if (to !== undefined && to !== from) { const [m] = segs.splice(from, 1); segs.splice(to > from ? to - 1 : to, 0, m); render(); }
+    else timeline();
+  };
+  tl.addEventListener('pointerup', endDrag); tl.addEventListener('pointercancel', endDrag);
 
   function hot(i, on) { tl.children[i]?.classList.toggle('hot', on); }
   function grow(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }
+
+  const FX = {{ fx | tojson }};
+  function sel(k, opts, val, label) {
+    const same = v => k === 'hold' ? +v === +val : String(v) === String(val);
+    const o = Object.entries(opts).map(([v, t]) => `<option value="${v}" ${same(v) ? 'selected' : ''}>${t}</option>`).join('');
+    const set = k === 'hold' ? +val > 0 : !['cut', 'none'].includes(String(val));
+    return `<select class="fxsel ${set ? 'set' : ''}" data-k="${k}" aria-label="${label}">${o}</select>`;
+  }
+  // quick previews of the synthesised sound effects (WebAudio, no files)
+  function preview(name) {
+    try {
+      const ac = new (window.AudioContext || window.webkitAudioContext)(), t = ac.currentTime, g = ac.createGain(); g.connect(ac.destination);
+      const tone = (f, d, type = 'sine') => { const o = ac.createOscillator(); o.type = type; o.frequency.value = f; o.connect(g); o.start(t); o.stop(t + d); return o; };
+      const noise = d => { const b = ac.createBuffer(1, ac.sampleRate * d, ac.sampleRate), c = b.getChannelData(0); for (let i = 0; i < c.length; i++) c[i] = Math.random() * 2 - 1; const s = ac.createBufferSource(); s.buffer = b; s.connect(g); s.start(t); };
+      if (name === 'whoosh') { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.25, t + .25); g.gain.linearRampToValueAtTime(0, t + .55); noise(.55); }
+      if (name === 'pop') { g.gain.setValueAtTime(.5, t); g.gain.exponentialRampToValueAtTime(.001, t + .1); tone(830, .1); }
+      if (name === 'ding') { g.gain.setValueAtTime(.35, t); g.gain.exponentialRampToValueAtTime(.001, t + 1); tone(1320, 1); }
+      if (name === 'click') { g.gain.setValueAtTime(.4, t); g.gain.exponentialRampToValueAtTime(.001, t + .03); noise(.03); }
+      if (name === 'boom') { g.gain.setValueAtTime(.9, t); g.gain.exponentialRampToValueAtTime(.001, t + .8); tone(52, .8); }
+    } catch (e) {}
+  }
 
   function render() {
     lines.innerHTML = '';
@@ -302,9 +396,17 @@
         const ai = (LABELS[p] || '').startsWith('AI');
         shots += `<button type="button" class="shot ${on ? 'on' : ''}" data-v="product" data-p="${p}" title="${ai ? 'AI scene' : 'Product'} ${p + 1}"><img src="/media/${ID}/product${p}" alt="">${p + 1}${ai ? '<span class="ai">✦</span>' : ''}</button>`;
       }
-      el.innerHTML = `<span class="num">${String(i + 1).padStart(2, '0')}</span>
+      el.innerHTML = `<span class="num" title="Drag to reorder">${String(i + 1).padStart(2, '0')}</span>
         <div><textarea rows="1" aria-label="Line ${i + 1}">${esc(seg.say)}</textarea>
-          <div class="shots">${shots}<span class="secs"></span></div></div>
+          <div class="shots">${shots}<span class="secs"></span></div>
+          <div class="fxrow">
+            ${i ? sel('transition', FX.transition, seg.transition || 'cut', 'Transition in') : ''}
+            ${sel('hold', FX.hold, String(seg.hold || 0), 'Hold')}
+            ${sel('sticker', FX.sticker, seg.sticker || 'none', 'Sticker')}
+            <input class="fxtext" data-k="sticker_text" placeholder="Badge text" maxlength="24" value="${esc(seg.sticker_text || '')}" ${seg.sticker === 'badge' ? '' : 'hidden'}>
+            ${seg.sticker && seg.sticker !== 'none' ? sel('sticker_pos', FX.sticker_pos, seg.sticker_pos || 'tr', 'Sticker position') : ''}
+            ${sel('sfx', FX.sfx, seg.sfx || 'none', 'Sound effect')}
+          </div></div>
         <div class="tools">
           <button type="button" class="icon-btn" data-a="up" title="Move up"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 19V5m-6 6l6-6 6 6"/></svg></button>
           <button type="button" class="icon-btn" data-a="del" title="Remove"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
@@ -315,6 +417,14 @@
         seg.visual = b.dataset.v; seg.product_index = +(b.dataset.p || 0);
         el.querySelectorAll('.shot').forEach(x => x.classList.toggle('on', x === b)); timeline();
       });
+      el.querySelectorAll('.fxsel').forEach(x => x.onchange = () => {
+        const k = x.dataset.k; seg[k] = k === 'hold' ? +x.value : x.value;
+        x.classList.toggle('set', k === 'hold' ? +x.value > 0 : !['cut', 'none'].includes(x.value));
+        if (k === 'sticker') return render();
+        if (k === 'sfx' && x.value !== 'none') preview(x.value);
+        timeline();
+      });
+      el.querySelector('.fxtext').oninput = e => { seg.sticker_text = e.target.value; };
       el.querySelector('[data-a=up]').onclick = () => { if (i) { [segs[i - 1], segs[i]] = [segs[i], segs[i - 1]]; render(); } };
       el.querySelector('[data-a=del]').onclick = () => { segs.splice(i, 1); render(); };
       el.addEventListener('mouseenter', () => hot(i, true)); el.addEventListener('mouseleave', () => hot(i, false));

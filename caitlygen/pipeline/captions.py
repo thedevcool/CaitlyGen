@@ -35,8 +35,46 @@ def _cards(text: str, seconds: float, start: float, per_card: int):
         t += dur
 
 
+# Vector stickers (ASS drawings on a 100x100 grid): crisp at any size, no fonts or images needed.
+SHAPES = {
+    "arrow": "m 36 0 l 64 0 l 64 52 l 92 52 l 50 100 l 8 52 l 36 52",
+    "circle": "m 50 0 b 78 0 100 22 100 50 b 100 78 78 100 50 100 b 22 100 0 78 0 50 b 0 22 22 0 50 0",
+    "star": "m 50 0 l 62 35 l 100 36 l 70 59 l 81 96 l 50 74 l 19 96 l 30 59 l 0 36 l 38 35",
+    "heart": "m 50 30 b 50 30 44 0 22 0 b 0 0 0 28 0 30 b 0 52 28 74 50 100 b 72 74 100 52 100 30 b 100 28 100 0 78 0 b 56 0 50 30 50 30",
+    "check": "m 0 55 l 16 39 l 38 61 l 84 15 l 100 31 l 38 93",
+    "sparkle": "m 50 0 b 54 34 66 46 100 50 b 66 54 54 66 50 100 b 46 66 34 54 0 50 b 34 46 46 34 50 0",
+}
+STICKER_COLOUR = {"arrow": "&H0000E5FF", "star": "&H0000E5FF", "heart": "&H004B4BFF", "check": "&H0066E08F",
+                  "sparkle": "&H00FFFFFF", "circle": "&H00FFFFFF"}
+
+
+def _sticker_line(start: float, end: float, kind: str, text: str, pos: str) -> str:
+    W, H = settings.width, settings.height
+    x = {"tl": 0.2, "tr": 0.8, "bl": 0.2, "br": 0.8, "center": 0.5}[pos] * W
+    y = {"tl": 0.24, "tr": 0.24, "bl": 0.62, "br": 0.62, "center": 0.42}[pos] * H
+    pop = "\\t(0,140,\\fscx{b}\\fscy{b})\\t(140,260,\\fscx{a}\\fscy{a})"
+    if kind == "badge":
+        label = _esc(text or "NEW").upper()
+        anim = pop.format(a=100, b=112)
+        return (f"Dialogue: 2,{_ts(start)},{_ts(end)},Badge,,0,0,0,,{{\\an5\\pos({x:.0f},{y:.0f})\\frz-6"
+                f"\\fscx60\\fscy60{anim}\\fad(0,120)}}{label}")
+    size = int(W * 0.0022 * 100)  # ~22% of width
+    scale = size  # drawing is 100 units; \fsc is a percentage
+    anim = pop.format(a=scale, b=int(scale * 1.15))
+    shape = SHAPES.get(kind, SHAPES["star"])
+    colour = STICKER_COLOUR.get(kind, "&H00FFFFFF")
+    if kind == "circle":  # a ring around something, not a disc
+        style = f"\\1a&HFF&\\3c{colour}\\bord5"
+    else:
+        style = f"\\1c{colour}\\3c&H00000000\\bord3\\shad0"
+    wiggle = "\\t(260,900,\\frz4)\\t(900,1500,\\frz-4)" if kind in ("arrow", "star", "sparkle", "heart") else ""
+    return (f"Dialogue: 2,{_ts(start)},{_ts(end)},Shape,,0,0,0,,{{\\an5\\pos({x:.0f},{y:.0f})\\fscx10\\fscy10"
+            f"{anim}{wiggle}{style}\\fad(0,120)\\p1}}{shape}{{\\p0}}")
+
+
 def build_ass(timeline: list[tuple[str, float]], out: Path, style: str = "pop", position: str = "lower",
-              hook_title: str = "", cta_text: str = "") -> Path:
+              hook_title: str = "", cta_text: str = "",
+              stickers: list[tuple[float, float, str, str, str]] | None = None) -> Path:
     """timeline: (spoken text, seconds) per segment, in order."""
     W, H = settings.width, settings.height
     size = int(W * 0.075)
@@ -59,6 +97,8 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
 {styles.get(style, styles['pop'])}
 Style: Title,DejaVu Sans,{int(size*0.95)},{BLACK},{BLACK},{WHITE},{WHITE},-1,0,0,0,100,100,0,0,3,18,0,8,70,70,{int(H*0.12)},1
 Style: End,DejaVu Sans,{int(size*0.9)},{BLACK},{BLACK},{ACCENT},{ACCENT},-1,0,0,0,100,100,0,0,3,20,0,5,70,70,0,1
+Style: Badge,DejaVu Sans,{int(size*1.1)},{BLACK},{BLACK},{ACCENT},{ACCENT},-1,0,0,0,100,100,0,0,3,16,0,5,0,0,0,1
+Style: Shape,DejaVu Sans,20,{WHITE},{WHITE},{BLACK},{BLACK},0,0,0,0,100,100,0,0,1,3,0,5,0,0,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -89,5 +129,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     if cta_text:
         lines.append(f"Dialogue: 1,{_ts(max(0, total - 2.6))},{_ts(total)},End,,0,0,0,,"
                      f"{{\\fad(180,0)\\t(0,200,\\fscx106\\fscy106)\\t(200,360,\\fscx100\\fscy100)}}{_esc(cta_text)}")
+    for start, end, kind, text, pos in stickers or []:
+        if kind != "none":
+            lines.append(_sticker_line(start, end, kind, text, pos))
     out.write_text(header + "\n".join(lines) + "\n", encoding="utf-8")
     return out

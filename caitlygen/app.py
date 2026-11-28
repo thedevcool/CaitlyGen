@@ -18,7 +18,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
 
-from . import costs, db, learning, worker
+from . import costs, db, learning, music, worker
 from .config import settings
 from .pipeline import edit, images, media
 from .providers import fal, llm
@@ -283,7 +283,8 @@ def _job_or_404(job_id: str) -> dict:
 def job_page(request: Request, job_id: str):
     job = _job_or_404(job_id)
     script = job["data"].get("script")
-    ed = edit.normalize(job["data"].get("edit"), script) if script else None
+    n_prod = len(job["data"].get("products", []))
+    ed = edit.normalize(job["data"].get("edit"), script, n_prod) if script else None
     est = edit.estimate(job, script, ed, job_dir(job_id)) if script else None
     return TEMPLATES.TemplateResponse(request, "job.html", {
         "job": job, "estimate": est, "remaining": costs.balance(), "credit": costs.credit(),
@@ -291,7 +292,11 @@ def job_page(request: Request, job_id: str):
         "prices": dataclasses.asdict(settings.prices), "ed": ed,
         "opts": {"caption_style": edit.CAPTION_STYLES, "caption_position": edit.POSITIONS,
                  "look": {k: v[0] for k, v in edit.LOOKS.items()}, "pace": {k: v[0] for k, v in edit.PACES.items()}},
-        "music_name": Path(job["data"]["music"]).name.split("_", 1)[-1] if job["data"].get("music") else "",
+        "music_name": _music_name(job["data"].get("music")),
+        "library": music.library(), "moods": music.MOOD_LABELS,
+        "fx": {"transition": {k: v[0] for k, v in edit.TRANSITIONS.items()}, "hold": edit.HOLDS,
+               "sticker": edit.STICKERS, "sticker_pos": edit.STICKER_POS, "sfx": edit.SFX},
+        "backgrounds": edit.BACKGROUNDS, "colours": edit.COLOURS,
     })
 
 
@@ -306,8 +311,9 @@ def _clean_segments(raw: list, n_products: int) -> list[dict]:
     segs = []
     for s in raw:
         visual = "product" if s.get("visual") == "product" else "avatar"
-        seg = {"visual": visual, "product_index": int(s.get("product_index") or 0),
-               "say": str(s.get("say", "")).strip()[:600]}
+        seg = edit.normalize_segment({**{k: s.get(k) for k in edit.SEGMENT_DEFAULTS if k in s},
+                                      "visual": visual, "product_index": int(s.get("product_index") or 0),
+                                      "say": str(s.get("say", "")).strip()[:600]})
         if seg["visual"] == "product" and not 0 <= seg["product_index"] < n_products:
             seg["visual"], seg["product_index"] = "avatar", 0
         if seg["say"]:
@@ -319,7 +325,8 @@ def _store_plan(job: dict, segments: list[dict], edit_plan: dict | None, render:
     """Save script + edit; on render, learn from what changed and queue it."""
     data = job["data"]
     data["script"] = {**data.get("script", {}), "segments": segments}
-    data["edit"] = edit.normalize(edit_plan if edit_plan is not None else data.get("edit"), data["script"])
+    data["edit"] = edit.normalize(edit_plan if edit_plan is not None else data.get("edit"), data["script"],
+                                  len(data.get("products", [])))
     est = edit.estimate(job, data["script"], data["edit"], job_dir(job["id"]))
     status = job["status"] if job["status"] in ("review", "done") else "review"
     if render:
@@ -356,7 +363,7 @@ async def live_estimate(job_id: str, request: Request):
     try:
         body = await request.json()
         segs = _clean_segments(body.get("segments", []), len(job["data"].get("products", [])))
-        plan = edit.normalize(body.get("edit"), job["data"].get("script"))
+        plan = edit.normalize(body.get("edit"), job["data"].get("script"), len(job["data"].get("products", [])))
     except (ValueError, TypeError, AttributeError):
         raise HTTPException(400, "Bad plan.")
     return JSONResponse(edit.estimate(job, {"segments": segs}, plan, job_dir(job_id)))
@@ -372,7 +379,7 @@ def director(job_id: str, message: str = Form(...)):
     if not message:
         raise HTTPException(400, "Tell the director what you want.")
     data = job["data"]
-    plan = edit.normalize(data.get("edit"), data.get("script"))
+    plan = edit.normalize(data.get("edit"), data.get("script"), len(data.get("products", [])))
     costs.check(settings.prices.director_per_call, "Asking the director")
     try:
         take = llm.direct(message, data.get("brief_used") or job["brief"], data["script"]["segments"], plan,
@@ -390,22 +397,61 @@ def director(job_id: str, message: str = Form(...)):
     return JSONResponse({"reply": take.reply, "render": take.render_now, "estimate": est})
 
 
+def _music_name(path: str | None) -> str:
+    if not path:
+        return ""
+    track = next((t for t in music.library() if t["path"] == path), None)
+    return track["name"] if track else Path(path).stem
+
+
 @app.post("/jobs/{job_id}/music")
-def job_music(job_id: str, music: UploadFile | None = File(default=None), remove: bool = Form(False)):
+def job_music(job_id: str, music_file: UploadFile | None = File(default=None, alias="music"),
+              track_id: str = Form(""), remove: bool = Form(False)):
     job = _job_or_404(job_id)
     data = job["data"]
     if remove:
         data.pop("music", None)
-    elif _has_file(music):
-        saved = _save(music, job_dir(job_id) / "in" / f"music_{secrets.token_hex(3)}")
+    elif track_id:
+        track = music.get(track_id)
+        if not track:
+            raise HTTPException(404, "That track is no longer in your library.")
+        data["music"] = track["path"]
+    elif _has_file(music_file):
+        saved = _save(music_file, job_dir(job_id) / "in" / f"music_{secrets.token_hex(3)}")
         if not media.has_audio(saved):
             raise HTTPException(400, "That file has no audio track.")
-        safe = "".join(c for c in Path(music.filename or "track").stem if c.isalnum() or c in " -_")[:40] or "track"
-        named = saved.with_name(f"music_{secrets.token_hex(3)}_{safe}{saved.suffix}")
-        saved.rename(named)
-        data["music"] = str(named)
+        name = "".join(c for c in Path(music_file.filename or "track").stem if c.isalnum() or c in " -_")[:40]
+        data["music"] = music.add_file(saved, name or "My track")["path"]
     db.update_job(job_id, data=data)
     return RedirectResponse(f"/jobs/{job_id}#edit", status_code=303)
+
+
+@app.post("/music/generate")
+def music_generate(mood: str = Form("upbeat"), prompt: str = Form(""), seconds: int = Form(30), job_id: str = Form("")):
+    try:
+        track = music.generate(mood, prompt[:200], seconds)
+    except costs.BudgetExceeded as e:
+        raise HTTPException(402, str(e))
+    except Exception as e:
+        raise HTTPException(502, f"Couldn't make that track: {e}")
+    if job_id and (job := db.get_job(job_id)):
+        job["data"]["music"] = track["path"]
+        db.update_job(job_id, data=job["data"])
+    return JSONResponse(track)
+
+
+@app.get("/music/{track_id}.m4a")
+def music_file(track_id: str):
+    track = music.get(track_id)
+    if not track:
+        raise HTTPException(404)
+    return FileResponse(track["path"], media_type="audio/mp4")
+
+
+@app.post("/music/{track_id}/delete")
+def music_delete(track_id: str, job_id: str = Form("")):
+    music.delete(track_id)
+    return RedirectResponse(f"/jobs/{job_id}#edit" if job_id else "/", status_code=303)
 
 
 def _count(v: str) -> int | None:

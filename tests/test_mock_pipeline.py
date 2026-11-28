@@ -343,3 +343,90 @@ def test_caption_styles(tmp_path):
         assert "Dry skin?" in text and "Order on IG" in text
         assert ("\\kf" in text) == (style == "karaoke")
         assert ("Style: Cap" in text)
+
+
+def test_capcut_effects(env):
+    tmp, client, worker = env
+    from caitlygen import db, music
+    from caitlygen.pipeline import edit, media
+    from caitlygen.pipeline.steps import job_dir
+
+    files = [("avatar", ("me.mp4", (tmp / "me.mp4").read_bytes())),
+             ("products", ("p0.png", (tmp / "p0.png").read_bytes())),
+             ("products", ("p1.jpg", (tmp / "p1.jpg").read_bytes()))]
+    r = client.post("/jobs", files=files, data={"brief": "Shea butter ad.", "target_seconds": "15"}, follow_redirects=False)
+    job_id = r.headers["location"].rsplit("/", 1)[1]
+    job = _run_until(worker, "review", db, job_id)
+    page = client.get(f"/jobs/{job_id}").text
+    assert "drag shots to reorder" in page and "Green screen" in page and "Make a royalty-free track" in page
+
+    # Music library: generate a track (mock) for this job; it lands in the library and on the job.
+    r = client.post("/music/generate", data={"mood": "afrobeats", "prompt": "soft guitar", "seconds": "20", "job_id": job_id})
+    assert r.status_code == 200, r.text
+    track = r.json()
+    assert music.get(track["id"]) and db.get_job(job_id)["data"]["music"] == track["path"]
+    assert client.get(f"/music/{track['id']}.m4a").status_code == 200
+
+    # Per-line effects + green screen onto a colour.
+    segs = [dict(s) for s in job["data"]["script"]["segments"]]
+    segs[1].update(transition="slide", sfx="whoosh")
+    segs[2].update(transition="zoom", hold=1.0, sticker="arrow", sticker_pos="tl", sfx="ding")
+    segs[-1].update(transition="fade", sticker="badge", sticker_text="new in", sfx="pop")
+    segs[0].update(transition="whip")  # first line has no transition in; ignored
+    plan = {**job["data"]["edit"], "background": "green", "backdrop": "color:cream"}
+    client.post(f"/jobs/{job_id}/script", data={"script_json": json.dumps({"segments": segs}),
+                                                 "edit_json": json.dumps(plan), "action": "approve"})
+    job = _run_until(worker, "done", db, job_id)
+    assert job["status"] == "done", job["error"]
+    saved = job["data"]["script"]["segments"]
+    assert saved[2]["hold"] == 1.0 and saved[2]["sticker"] == "arrow" and saved[1]["transition"] == "slide"
+    ass = (job_dir(job_id) / "captions.ass").read_text()
+    assert ass.count(",Shape,") == 1 and "NEW IN" in ass
+    out = Path(job["data"]["output"])
+    cache = job_dir(job_id) / "cache"
+    voice = sum(media.duration(cache / f"voice_{edit.voice_key(s['say'], 'normal', job['data'].get('voice_ref'))}.wav")
+                for s in saved)  # identical lines share one cached voice file
+    assert abs(media.duration(out) - (voice + 1.0)) < 0.6  # transitions never change the length; the hold adds 1s
+    assert list((job_dir(job_id) / "cache").glob("sfx_*.wav")) and list((job_dir(job_id) / "cache").glob("bg_*.mp4"))
+
+    # Switching backdrop or keying colour is free; AI cut-out costs once, then it's cached.
+    job = db.get_job(job_id)
+    free = edit.estimate(job, job["data"]["script"], {**job["data"]["edit"], "backdrop": "product:1"}, job_dir(job_id))
+    assert free["total"] == 0
+    ai = edit.estimate(job, job["data"]["script"], {**job["data"]["edit"], "background": "ai"}, job_dir(job_id))
+    assert ai["cutout"] > 0
+    client.post(f"/jobs/{job_id}/script", data={"script_json": json.dumps({"segments": saved}),
+                                                 "edit_json": json.dumps({**job["data"]["edit"], "background": "ai",
+                                                                          "backdrop": "blur"}), "action": "approve"})
+    job = _run_until(worker, "done", db, job_id)
+    assert job["status"] == "done", job["error"]
+    assert edit.estimate(job, job["data"]["script"], job["data"]["edit"], job_dir(job_id))["total"] == 0
+
+    # Reorder like dragging on the timeline: product line first.
+    reordered = [saved[2], *saved[:2], *saved[3:]]
+    client.post(f"/jobs/{job_id}/script", data={"script_json": json.dumps({"segments": reordered}), "action": "save"})
+    assert db.get_job(job_id)["data"]["script"]["segments"][0]["say"] == saved[2]["say"]
+
+    # The director can place effects too.
+    r = client.post(f"/jobs/{job_id}/director", data={"message": "Add a whoosh and an arrow sticker"})
+    assert r.status_code == 200, r.text
+    segs = db.get_job(job_id)["data"]["script"]["segments"]
+    assert segs[1]["sfx"] == "whoosh" and any(s["sticker"] == "arrow" for s in segs)
+
+    # Library management.
+    client.post(f"/music/{track['id']}/delete", data={"job_id": job_id})
+    assert music.get(track["id"]) is None
+
+
+def test_assemble_keeps_timing(tmp_path):
+    from caitlygen.pipeline import media
+
+    clips, lengths = [], []
+    for i, (secs, colour) in enumerate([(1.2, "red"), (0.9, "blue"), (1.5, "green")]):
+        out = tmp_path / f"c{i}.mp4"
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"color=c={colour}:s=720x1280:r=30",
+                        "-f", "lavfi", "-i", f"sine=f={300 + i * 100}", "-t", str(secs), "-pix_fmt", "yuv420p",
+                        "-c:a", "aac", "-ar", "44100", "-ac", "2", str(out)], check=True)
+        clips.append(out); lengths.append(media.duration(out))
+    out = media.assemble(clips, lengths, [None, "slideleft", "fadewhite"], tmp_path / "joined.mp4")
+    assert abs(media.duration(out) - sum(lengths)) < 0.1

@@ -529,3 +529,58 @@ details.more .inner { padding-top: 14px; }
 @media (max-width: 600px) { .erow { grid-template-columns: 1fr; gap: 6px; } .elabel { padding-top: 0; } .egrid { grid-template-columns: 1fr; } }
 .erow > .seg-ctl, .erow > .looks, .erow > .music { justify-self: start; }
 .egrid .field-label > span { display: block; }
+
+/* ---------- per-line effects ---------- */
+.fxrow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; opacity: .55; transition: opacity .2s; }
+.line:hover .fxrow, .line:focus-within .fxrow { opacity: 1; }
+@media (hover: none) { .fxrow { opacity: 1; } }
+.fxsel, .fxtext {
+  height: 28px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted);
+  font-size: 12px; padding: 0 10px; outline: 0; cursor: pointer; transition: all .2s var(--ease);
+}
+.fxsel { appearance: none; -webkit-appearance: none; padding-right: 22px;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 12px) 12px, calc(100% - 8px) 12px; background-size: 4px 4px; background-repeat: no-repeat; }
+.fxsel:hover, .fxtext:focus { border-color: var(--line-2); color: var(--ink); }
+.fxsel.set { color: var(--glow); border-color: rgba(255, 179, 138, .4); }
+.fxsel option { background: #141414; color: var(--ink); }
+.fxtext { cursor: text; width: 120px; color: var(--ink); }
+.line .num { cursor: default; }
+
+/* timeline extras */
+.timeline i { cursor: grab; touch-action: none; }
+.timeline i.dragging { opacity: .5; cursor: grabbing; }
+.timeline i.drop-before { box-shadow: -4px 0 0 0 var(--glow); }
+.timeline i.tx::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px;
+  background: linear-gradient(90deg, rgba(255, 179, 138, .9), transparent); z-index: 1; }
+.timeline i[data-st]::after, .timeline i[data-fx]::after {
+  content: attr(data-st) " " attr(data-fx); position: absolute; inset: auto; right: 5px; top: 50%; transform: translateY(-50%);
+  font-size: 10px; line-height: 16px; height: 16px; padding: 0 5px; border-radius: 6px; font-style: normal; z-index: 1;
+  color: #fff; background: rgba(0, 0, 0, .6); white-space: nowrap; }
+
+/* background picker */
+.drops { display: flex; gap: 10px; flex-wrap: wrap; }
+.drops input { position: absolute; opacity: 0; pointer-events: none; }
+.drop-opt { display: grid; gap: 5px; justify-items: center; font-size: 11px; color: var(--muted); cursor: pointer; }
+.drop-opt i { display: block; width: 44px; height: 58px; border-radius: 10px; background-size: cover; background-position: center;
+  border: 2px solid var(--line); transition: border-color .2s, transform .2s var(--ease); }
+.drop-opt:hover i { transform: translateY(-2px); }
+.drops input:checked + .drop-opt { color: var(--ink); }
+.drops input:checked + .drop-opt i { border-color: var(--ink); }
+
+/* music library */
+.music-lib { display: grid; gap: 14px; }
+.tracks { display: flex; flex-direction: column; gap: 4px; }
+.trk { display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 6px; border-radius: 12px; border: 1px solid transparent; transition: background .2s, border-color .2s; }
+.trk:hover { background: var(--surface-2); }
+.trk.on { border-color: var(--line-2); background: var(--surface-2); }
+.trk form { margin: 0; flex: 1; }
+.trk form button { background: none; border: 0; padding: 6px 4px; color: var(--ink-2); font-size: 14px; cursor: pointer; text-align: left; width: 100%; }
+.trk.on form button { color: var(--ink); font-weight: 500; }
+.trk .play { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line-2); background: transparent; color: var(--ink); font-size: 10px; cursor: pointer; flex: 0 0 auto; }
+.trk .play:hover { background: var(--ink); color: #0a0a0a; }
+.vol { display: flex; align-items: center; gap: 10px; }
+.vol input { accent-color: var(--glow); width: 160px; }
+.gen { display: grid; gap: 8px; padding: 14px; border-radius: 16px; border: 1px dashed var(--line-2); }
+.moods { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip.mood:disabled { opacity: .4; cursor: progress; }

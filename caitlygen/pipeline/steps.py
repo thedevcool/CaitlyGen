@@ -105,17 +105,43 @@ def prepare(job: dict) -> None:
 
 
 # ------------------------------------------------------------------ phase 2
+def _swap_background(jid: str, job: dict, ed: dict, akey: str, avatar_video: Path, products: list[Path],
+                     cd: Path) -> Path:
+    """Green/blue screen keying (free) or AI cut-out (paid once, then cached), onto the chosen backdrop."""
+    drop = ed["backdrop"]
+    out = cd / f"bg_{edit._h(akey, ed['background'], drop)}.mp4"
+    if out.exists():
+        return out
+    backdrop = None
+    if drop.startswith("product:"):
+        backdrop = media.backdrop_image(drop, products[int(drop[8:])], None, cd / f"drop_{edit._h(drop)}.png")
+    elif drop.startswith("color:"):
+        backdrop = media.backdrop_image(drop, None, edit.COLOURS[drop[6:]], cd / f"drop_{edit._h(drop)}.png")
+    if ed["background"] in ("green", "blue"):
+        return media.replace_background(avatar_video, out, ed["background"], backdrop)
+    # AI cut-out of ordinary footage
+    cut = cd / f"cutout_{edit.cutout_key(akey, 'ai')}.mov"
+    if not cut.exists():
+        seconds = media.duration(avatar_video)
+        costs.check(seconds * settings.prices.cutout_per_sec, "Cutting out the background")
+        key = fal.cutout_video(avatar_video, cut)
+        costs.charge(jid, "cutout", seconds * settings.prices.cutout_per_sec)
+    else:
+        key = "alpha" if media.has_alpha(cut) else "green"
+    return media.replace_background(cut, out, key, backdrop, blur_source=avatar_video)
+
+
 def render(job: dict) -> None:
     jid, data, d = job["id"], job["data"], job_dir(job["id"])
     script = data["script"]
-    ed = edit.normalize(data.get("edit"), script)
-    segments = [s for s in script["segments"] if s["say"].strip()]
+    products = [Path(p) for p in data["products"]]
+    ed = edit.normalize(data.get("edit"), script, len(products))
+    segments = [edit.normalize_segment(s) for s in script["segments"] if s["say"].strip()]
     if not segments:
         raise ValueError("The script has no spoken lines.")
     est = edit.estimate(job, script, ed, d)
     costs.check(est["total"], "Rendering this video")
     voice_ref = Path(data["voice_ref"]) if data.get("voice_ref") else None
-    products = [Path(p) for p in data["products"]]
     cd = edit.cache_dir(d)
     speed = edit.PACES[ed["pace"]][1]
 
@@ -134,6 +160,14 @@ def render(job: dict) -> None:
         seg_audio.append(out)
         keys.append(key)
     costs.charge(jid, "voice", costs.tts_cost(new_chars))
+    spoken = [media.duration(a) for a in seg_audio]
+    # Holds: a pause after a line lets a shot breathe (the voice file is reused).
+    for i, seg in enumerate(segments):
+        if seg["hold"]:
+            lk = edit.line_key(keys[i], seg["hold"])
+            seg_audio[i] = media.pad_audio(seg_audio[i], seg["hold"], cd / f"line_{lk}.wav") \
+                if not (cd / f"line_{lk}.wav").exists() else cd / f"line_{lk}.wav"
+            keys[i] = lk
     lengths = [media.duration(a) for a in seg_audio]
     total = sum(lengths)
     if total > settings.max_video_seconds + 5:
@@ -156,6 +190,10 @@ def render(job: dict) -> None:
                 fal.photo_avatar(source, talk_audio, avatar_video, script.get("avatar_prompt", ""))
             costs.charge(jid, "avatar", costs.lipsync_cost(talk_seconds, job["mode"]))
 
+        # Green screen / AI cut-out: put the presenter on a new background (cached per backdrop).
+        if ed["background"] != "original":
+            avatar_video = _swap_background(jid, job, ed, akey, avatar_video, products, cd)
+
     # 3. Edit: avatar slices (with punch-ins) and product cutaways, in script order.
     db.update_job(jid, stage="edit")
     clips: list[Path] = []
@@ -172,16 +210,26 @@ def render(job: dict) -> None:
         else:
             img = products[seg.get("product_index", 0)] if products else Path(data["avatar"])
             clips.append(media.product_clip(img, lengths[i], seg_audio[i], out, flash))
-    rough = media.concat_clips(clips, d / "rough.mp4")
+    transitions = [edit.TRANSITIONS[s["transition"]][1] if i else None for i, s in enumerate(segments)]
+    rough = media.assemble(clips, lengths, transitions, d / "rough.mp4")
 
     # 4. Finish: look, captions + titles, progress bar, music ducked under the voice.
     final = d / "final.mp4"
     ass = None
-    if ed["caption_style"] != "none" or ed["hook_title"] or ed["cta_text"]:
-        ass = captions.build_ass([(s["say"], lengths[i]) for i, s in enumerate(segments)], d / "captions.ass",
-                                 ed["caption_style"], ed["caption_position"], ed["hook_title"], ed["cta_text"])
+    starts = [sum(lengths[:i]) for i in range(len(segments))]
+    stickers = [(starts[i] + 0.1, starts[i] + lengths[i], s["sticker"], s["sticker_text"], s["sticker_pos"])
+                for i, s in enumerate(segments) if s["sticker"] != "none"]
+    timeline: list[tuple[str, float]] = []
+    for i, s in enumerate(segments):  # captions follow the voice; holds stay quiet
+        timeline += [(s["say"], spoken[i])] + ([("", lengths[i] - spoken[i])] if lengths[i] > spoken[i] + 0.01 else [])
+    if ed["caption_style"] != "none" or ed["hook_title"] or ed["cta_text"] or stickers:
+        ass = captions.build_ass(timeline, d / "captions.ass", ed["caption_style"], ed["caption_position"],
+                                 ed["hook_title"], ed["cta_text"], stickers)
     music = Path(data["music"]) if data.get("music") and Path(data["music"]).exists() else None
-    media.finish(rough, final, ass, edit.LOOKS[ed["look"]][1], ed["progress_bar"], music, ed["music_volume"])
+    effects = [(media.sfx_file(s["sfx"], cd), max(0.0, starts[i] - (0.25 if s["sfx"] == "whoosh" else 0)))
+               for i, s in enumerate(segments) if s["sfx"] != "none"]
+    media.finish(rough, final, ass, edit.LOOKS[ed["look"]][1], ed["progress_bar"], music, ed["music_volume"],
+                 [(path, at) for path, at in effects if path])
     media.thumbnail(final, d / "thumb.jpg")
     data["edit"] = ed
 

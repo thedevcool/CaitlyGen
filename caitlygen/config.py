@@ -43,6 +43,8 @@ class Models:
     image_fast: str = os.getenv("CG_MODEL_IMAGE_FAST", "fal-ai/flux/schnell")      # drafts
     image_best: str = os.getenv("CG_MODEL_IMAGE_BEST", "fal-ai/nano-banana")       # realistic stills
     image_edit: str = os.getenv("CG_MODEL_IMAGE_EDIT", "fal-ai/nano-banana/edit")  # scenes, clean-ups
+    music: str = os.getenv("CG_MODEL_MUSIC", "cassetteai/music-generator")
+    cutout: str = os.getenv("CG_MODEL_CUTOUT", "fal-ai/birefnet/v2/video")
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,8 @@ class Prices:
     research_per_call: float = float(os.getenv("CG_PRICE_RESEARCH", "0.20"))  # web searches + reading
     learn_per_call: float = float(os.getenv("CG_PRICE_LEARN", "0.04"))  # one learning update
     director_per_call: float = float(os.getenv("CG_PRICE_DIRECTOR", "0.03"))  # one instruction
+    music_per_track: float = float(os.getenv("CG_PRICE_MUSIC", "0.03"))  # AI music, up to ~60s
+    cutout_per_sec: float = float(os.getenv("CG_PRICE_CUTOUT_SEC", "0.02"))  # AI background removal
     image_fast: float = float(os.getenv("CG_PRICE_IMAGE_FAST", "0.003"))
     image_best: float = float(os.getenv("CG_PRICE_IMAGE_BEST", "0.04"))
     image_edit: float = float(os.getenv("CG_PRICE_IMAGE_EDIT", "0.04"))
