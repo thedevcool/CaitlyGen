@@ -509,3 +509,32 @@ def test_library_projects_versions_scenes(env):
     assert db.total_spent() == spent_before
     client.post(f"/projects/{pid}/delete", data={"with_videos": "true"})
     assert db.get_project(pid) is None
+
+
+def test_guide_chat_and_tour_assets(env):
+    tmp, client, worker = env
+    from caitlygen import db
+
+    # The chat streams thinking and an answer, with page context from the server.
+    r = client.post("/assistant/chat", json={"messages": [{"role": "user", "content": "How do I start?"}], "path": "/"})
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
+    events = [json.loads(line[6:]) for line in r.text.splitlines() if line.startswith("data: ")]
+    kinds = [e["t"] for e in events]
+    assert kinds[0] == "model" and "think" in kinds and "text" in kinds and kinds[-1] == "done"
+    answer = "".join(e["d"] for e in events if e["t"] == "text")
+    assert "Write the script" in answer and "/?tour=1" in answer
+
+    # A job page's context includes its status and render cost; bad requests are refused.
+    job = next(j for j in db.list_jobs(50) if j["data"].get("script"))
+    from caitlygen import app as app_module
+    ctx = app_module._page_context(f"/jobs/{job['id']}")
+    assert "Status:" in ctx and "Credit left" in ctx
+    r = client.post("/assistant/chat", json={"messages": [], "path": "/"})
+    assert "Ask me something first" in r.text
+    assert client.post("/assistant/chat", content=b"nope", headers={"content-type": "application/json"}).status_code == 400
+
+    # Tour, chat and app-install files are served and included on every page.
+    for path in ("/static/tour.js", "/static/chat.js", "/static/manifest.webmanifest", "/static/icon-192.png"):
+        assert client.get(path).status_code == 200, path
+    page = client.get("/library").text
+    assert 'id="cg-tour"' in page and "/static/tour.js" in page and "/static/chat.js" in page

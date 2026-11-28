@@ -218,6 +218,24 @@ CaitlyGen is built for the phone first:
 - Every button is thumb-sized, timeline shots drag with a finger, and text boxes don't make the page zoom in when you tap them.
 - Laptops get the full side-by-side studio layout automatically.
 
+## Tour and the Guide
+
+**Tour.** The first time you open CaitlyGen, a guided tour walks you through everything: a spotlight moves over each part of the screen, with animated cards for the steps you haven't reached yet (script, edit, Director, rendering). It crosses pages: Studio, then Library, Images, Learning and Credit. The first time you open a script, a short page tour explains the timeline, effects, Edit panel, Director, rendering, rating and files. Tap **?** in the top bar to replay it any time; on a video page it replays that page's tour. Keyboard: → next, ← back, Esc to close.
+
+**Guide (chatbot).** The ✦ button in the corner opens a small chat that knows the whole app (from `caitlygen/guide.md`) and what's on your screen: the page, your balance, and on a video page its status, error and render cost. Ask "how do I…", "why did this fail?", or for advice on hooks. It streams its reasoning (tap "Thought for…" to read it) and links you to the right page. Conversations stay in your browser.
+
+It runs on a free, open-source model (DeepSeek), not your credit:
+
+1. Make a free account at openrouter.ai and create a key under Keys.
+2. Put it in `.env` as `ASSISTANT_API_KEY=...` and restart CaitlyGen.
+
+By default it uses `deepseek/deepseek-r1-0528:free` (a reasoning model) and falls back to `deepseek/deepseek-chat-v3-0324:free` if that's busy. Free models have daily limits (OpenRouter has listed about 50 requests a day without credit); when it's used up, the Guide says so. Other options, set in `.env`:
+
+- **DeepSeek's own API** (paid, very cheap): `ASSISTANT_BASE_URL=https://api.deepseek.com`, `ASSISTANT_MODELS=deepseek-reasoner`, plus your DeepSeek key.
+- **On your own machine** with Ollama (no key, fully private, but slow on a small server): `ASSISTANT_BASE_URL=http://localhost:11434/v1`, `ASSISTANT_MODELS=deepseek-r1:1.5b`.
+
+What you type in the Guide is sent to the model provider you choose. Free endpoints may log prompts, so don't paste passwords or keys into it.
+
 ## Running it on a small server (next to other apps)
 
 CaitlyGen is light: one Python process, a SQLite file and a `data/` folder. The heavy AI runs on fal.ai. Your server only does the editing with ffmpeg, about a minute of CPU per 30s video, one video at a time.
@@ -258,6 +276,9 @@ caitlygen/
   learning.py         self-learning playbook from edits and results
   music.py            music library: uploads and AI-generated tracks
   vault.py            video gallery: versions, scenes, zips, deleting
+  guide.md            what the in-app Guide knows about the app (edit to teach it)
+  providers/assistant.py  Guide chatbot (DeepSeek via any OpenAI-compatible API)
+  static/tour.js      guided tour; static/chat.js  Guide chat widget
   db.py               SQLite: jobs, top-ups, spend ledger
   notify.py           email over SMTP
   providers/llm.py    script writer and director (Anthropic API, structured output)

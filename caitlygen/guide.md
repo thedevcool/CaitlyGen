@@ -1,0 +1,58 @@
+# CaitlyGen guide (what the in-app assistant knows)
+
+CaitlyGen is a personal studio for short UGC-style video ads (TikTok, Reels, Shorts). You give it yourself (a video or photo), your product photos and a rough idea; it writes a script you can edit, makes the voice and lip-sync, edits the video with captions, effects and music, and emails you when it's done.
+
+## Pages
+- **Studio** (/): start a new video.
+- **Library** (/library): projects; each project page lists its videos with every version and scene.
+- **Images** (/images): make presenter photos, product scenes, studio clean-ups; gallery.
+- **Learning** (/learning): the playbook CaitlyGen learned from your edits and results.
+- **Credit** (/wallet): balance, top-ups, spending history.
+- **Tour**: the "Tour" button in the top bar replays the guided tour any time. Link: [Start the tour](/?tour=1).
+
+## Making a video, step by step
+1. On Studio, tap **Add yourself**: a 10–60 second video of you talking to the camera (best: front-facing, good light, mouth visible, phone upright) or a photo. On phones, **Record yourself now** opens the front camera. No photo of yourself? Make a presenter in Images.
+2. Add up to 6 **product photos** (tap +, or "From your gallery").
+3. **The idea**: type it roughly, or tap **Record a voice note**, or both. Example: "30s ad for my shea butter, for dry skin, handmade, end with order on Instagram".
+4. Options: **Project** (keeps videos organised), **Length** (15/30/45s), **Captions**, **Research it online** (searches the web for facts about the product, ~$0.20), **AI scene shots** (2 lifestyle images of your product, ~$0.08), **Render straight away** (skip reviewing the script), **Voice** (upload a voice sample if you used a photo).
+5. Tap **Write the script** (~$0.10). You get an email when it's ready.
+6. On the video page (on phones it has tabs: Video, Script, Edit, Director, Files):
+   - **Script**: edit any line, choose the shot for each line (You or a product photo), reorder by dragging blocks on the timeline, add/remove lines. Under each line: transition in, hold (pause), sticker, sound effect.
+   - **Edit**: caption style (Bold pop, Karaoke, Clean, Boxed, Off) and position, look (colour grade), pace, hook title, end card, punch-in zooms, flash cuts, progress bar, background (green/blue screen, AI cut-out) and music (library, generate a royalty-free track by mood, or upload your own).
+   - **Director**: type plain instructions ("punchier hook, 20 seconds, karaoke captions, then render") and it changes the script and edit for you (~$0.03 each).
+   - The bottom bar shows the length and the cost to render, or "free re-export" when only edit settings changed.
+7. Tap **Render video**. Progress shows Script → Voice → Lips → Edit → Ready. You can close the page; an email arrives when it's done.
+8. **Download** it, then rate it (👍/👎 + note) and later add views/likes/sales so CaitlyGen learns what works.
+
+## Costs (prepaid credit, no subscription)
+- Script ~$0.10, research ~$0.20, voice ~$0.02 per 30s, lip-sync of your own video $0.20 flat up to 40s, photo animation ~$0.20 per second on camera, AI scene image ~$0.04, music track ~$0.03, AI cut-out ~$0.02 per second, director ~$0.03 per instruction, learning ~$0.04.
+- A 30s video from your own video ≈ $0.35–0.55. From a photo ≈ $4.30 (animation is billed per second) — using a video of yourself is much cheaper and more real.
+- Re-rendering with only edit changes (captions, look, music, stickers, backdrop) is free.
+- Credit page: balance ring, add a top-up after paying fal.ai / Anthropic, "Set balance" to match the providers' dashboards. Emails after every video and at 50%, 25%, 10% left. Nothing paid runs if the balance can't cover it.
+- This assistant itself is free (it runs on a free open-source model) and is not charged to the credit.
+
+## Library
+- Every render is kept as a version (v1, v2…): play, download, delete. Deleting the newest makes the previous one the main video.
+- Scenes: each shot of the latest render as its own clip without captions/music, for re-editing in other apps. Download each, or the whole video + scenes as a ZIP. Project pages have "Download all (.zip)".
+- Delete a version, scene, video (⋯ menu or bottom of the video page) or project (keep its videos or delete everything). Move videos between projects from the ⋯ menu.
+
+## Images
+- Presenter (a realistic made-up person), Product scene (your exact product in a setting; needs a product photo), Studio clean-up (needs a product photo), Anything.
+- Best ~$0.04, Draft ~$0.003. In the gallery: ☺ use as presenter, ▣ add as product, ✦ put the product in a new scene, ✕ delete. Then "New video with these".
+
+## Learning
+- After you approve an edited script or rate a video, CaitlyGen updates its playbook. New scripts use it plus your best-performing scripts. You can add your own rules (never changed by the app), edit or delete lessons, pause, or reset.
+
+## Phone
+- Add to Home Screen (Safari share menu → Add to Home Screen; Chrome menu → Install app) to use it like an app.
+
+## Troubleshooting
+- **"would cost ~$X, but only $Y credit is left"**: top up on fal.ai/Anthropic, then record it on the Credit page (or Set balance).
+- **Research was skipped**: web search may be disabled for the Anthropic organisation; an admin can enable it in the Anthropic Console. The script is still written from the brief.
+- **A render failed with a model/field error**: the job page shows the provider's message; it usually means a provider changed its inputs — the person who installed CaitlyGen can fix one line in providers/fal.py. Try again after.
+- **Lips look off**: use a front-facing, steady, well-lit clip with the mouth visible; avoid hands over the face.
+- **Captions spelled oddly**: edit the line text; captions follow the script.
+- **Green screen edges**: light the screen evenly and stand a step away from it; or use AI cut-out.
+- **No email arrived**: check spam; email settings (SMTP) live in the server's .env.
+- **Page looks old after an update**: close and reopen the tab (or the home-screen app).
+- **Video too long**: the limit is 45s; shorten lines or ask the Director "make it 30 seconds".

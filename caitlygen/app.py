@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -22,7 +22,7 @@ from fastapi.templating import Jinja2Templates
 from . import costs, db, learning, music, vault, worker
 from .config import settings
 from .pipeline import edit, images, media
-from .providers import fal, llm
+from .providers import assistant, fal, llm
 from .pipeline.steps import job_dir
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -410,6 +410,51 @@ def director(job_id: str, message: str = Form(...)):
     data["director_log"] = data["director_log"][-20:]
     est = _store_plan(job, segs, take.edit.model_dump(), render=take.render_now)
     return JSONResponse({"reply": take.reply, "render": take.render_now, "estimate": est})
+
+
+# ------------------------------------------------------------------ in-app guide (chatbot)
+def _page_context(path: str) -> str:
+    """What the user is looking at, built on the server from the page address."""
+    path = (path or "/").split("?")[0][:200]
+    lines = [f"Page: {path}", f"Credit left: ${costs.balance():.2f} of ${costs.credit():.2f}"]
+    parts = path.strip("/").split("/")
+    if len(parts) >= 2 and parts[0] == "jobs" and (job := db.get_job(parts[1])):
+        d = job["data"]
+        lines += [f"Video: \"{vault.title(job)}\" ({'own video, lip-synced' if job['mode'] == 'video' else 'photo, animated'})",
+                  f"Status: {job['status']}" + (f" (stage: {job['stage']})" if job.get("stage") else "")]
+        if job["error"]:
+            lines.append(f"Error shown: {job['error']}")
+        if d.get("script"):
+            lines.append(f"Script lines: {len(d['script'].get('segments', []))}; versions rendered: {len(d.get('versions', []))}")
+        if d.get("research_error"):
+            lines.append(f"Research was skipped: {d['research_error']}")
+        if job["status"] in ("review", "failed", "done") and d.get("script"):
+            est = edit.estimate(job, d["script"], edit.normalize(d.get("edit"), d["script"], len(d.get("products", []))),
+                                job_dir(job["id"]))
+            lines.append(f"Render cost right now: ${est['total']:.2f}")
+    elif parts[0] == "projects" and len(parts) > 1:
+        pr = db.get_project(parts[1])
+        lines.append(f"Project: {pr['name'] if pr else 'Unsorted'}")
+    return "\n".join(lines)
+
+
+@app.post("/assistant/chat")
+async def assistant_chat(request: Request):
+    try:
+        body = await request.json()
+        history = body.get("messages") or []
+        path = str(body.get("path") or "/")
+    except (ValueError, AttributeError):
+        raise HTTPException(400, "Bad request.")
+    context = _page_context(path)
+
+    def stream():
+        for kind, chunk in assistant.chat(history, context):
+            yield f"data: {json.dumps({'t': kind, 'd': chunk})}\n\n"
+        yield "data: {\"t\": \"done\"}\n\n"
+
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 # ------------------------------------------------------------------ library: projects, versions, scenes
