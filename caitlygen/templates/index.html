@@ -1,78 +1,182 @@
 {% extends "base.html" %}
+{% set active = 'studio' %}
 {% block body %}
-<div class="card">
-  <h1>New video</h1>
-  <p class="muted">Upload yourself (a short video gives the most realistic result and costs less) or a photo, add your product photos, then say or type roughly what you want. You'll get the script to edit before anything is rendered.</p>
-  <form id="f" method="post" action="/jobs" enctype="multipart/form-data">
-    <label>You: a video (10–60s, talking to camera) or a photo</label>
+<section class="hero fade">
+  <div>
+    <p class="eyebrow">New video</p>
+    <h1 class="display">Say it roughly.<br><em>Get it polished.</em></h1>
+    <p class="lede">Drop in yourself and your product. Describe the ad however it comes out. You'll get a script to shape before anything renders.</p>
+  </div>
+</section>
+
+<form id="f" method="post" action="/jobs" enctype="multipart/form-data" class="composer fade fade-2">
+  <!-- You -->
+  <label class="drop portrait" id="you">
     <input type="file" name="avatar" accept="video/*,image/*" required>
+    <div class="hint">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 10l4.5-2.6v9.2L15 14"/><rect x="3" y="6" width="12" height="12" rx="3"/></svg>
+      <b>Add yourself</b>
+      <span>A 10–60s video talking to camera looks most real and costs least. A photo works too.</span>
+    </div>
+    <span class="swap">Tap to change</span>
+  </label>
 
-    <label>Product photos (up to 6)</label>
-    <input type="file" name="products" accept="image/*" multiple>
-
-    <label>What do you want? Type it, record it, or both</label>
-    <textarea name="brief" placeholder="e.g. 30s ad for my shea butter. Target: women 20–35 with dry skin. Mention it's handmade, no fragrance. End with 'order on Instagram'."></textarea>
-    <div class="row" style="margin-top:8px">
-      <button type="button" class="rec" id="rec">● Record voice note</button>
-      <span class="muted" id="recinfo">or attach one:</span>
-      <input type="file" name="narration" id="narration" accept="audio/*,video/*">
+  <div class="panel" style="display:grid;gap:0">
+    <div>
+      <span class="field-label">Products</span>
+      <div class="thumbs" id="thumbs">
+        <label class="thumb add" title="Add product photos">
+          <input type="file" id="product-picker" accept="image/*" multiple>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        </label>
+      </div>
+      <input type="file" name="products" id="products" multiple hidden>
     </div>
 
-    <div class="row">
-      <div>
-        <label>Length</label>
-        <select name="target_seconds">
-          <option value="15">15 seconds</option>
-          <option value="30" selected>30 seconds</option>
-          <option value="45">45 seconds</option>
-        </select>
-      </div>
-      <div>
-        <label>Voice sample (optional)</label>
-        <input type="file" name="voice_sample" accept="audio/*">
+    <hr class="hr">
+
+    <div>
+      <label class="field-label" for="brief">The idea</label>
+      <textarea class="prompt" id="brief" name="brief" placeholder="30 seconds for my shea butter. For women with dry skin. Handmade, no fragrance. End with ‘order on Instagram’."></textarea>
+      <div class="toolbar" style="margin-top:14px">
+        <button type="button" class="mic" id="rec"><span class="dot"></span><span id="rec-label">Record a voice note</span></button>
+        <span class="file-chip linkish">or attach audio<input type="file" name="narration" id="narration" accept="audio/*,video/*"></span>
       </div>
     </div>
-    <p class="muted">With a video, your voice is cloned from it. With a photo, add a voice sample, or a stock voice is used.</p>
 
-    <label class="check"><input type="checkbox" name="captions" value="true" checked> Burned-in captions</label>
-    <label class="check"><input type="checkbox" name="auto_approve" value="true"> Skip script review and render straight away</label>
-    <p style="margin-top:16px"><button id="go">Write my script</button></p>
-  </form>
-</div>
+    <hr class="hr">
 
-<div class="card">
-  <h2>Your videos</h2>
-  {% if jobs %}
-  <ul class="jobs">
-    {% for j in jobs %}
-    <li>
-      <a href="/jobs/{{ j.id }}">{{ (j.data.script.title if j.data.script else j.brief) or 'Untitled' }}</a>
-      <span><span class="status {{ j.status }}">{{ j.status }}</span> <span class="muted">${{ '%.2f' % j.spent_usd }}</span></span>
-    </li>
+    <div class="toolbar">
+      <span class="field-label" style="margin:0">Length</span>
+      <div class="seg-ctl" role="radiogroup" aria-label="Length">
+        <input type="radio" id="l15" name="target_seconds" value="15"><label for="l15">15s</label>
+        <input type="radio" id="l30" name="target_seconds" value="30" checked><label for="l30">30s</label>
+        <input type="radio" id="l45" name="target_seconds" value="45"><label for="l45">45s</label>
+      </div>
+    </div>
+
+    <div style="margin-top:14px">
+      <label class="switch">
+        <span class="txt">Captions<small>Bold, word-by-word, burned in</small></span>
+        <input type="checkbox" name="captions" value="true" checked><span class="knob"></span>
+      </label>
+      <label class="switch">
+        <span class="txt">Render straight away<small>Skip reviewing the script</small></span>
+        <input type="checkbox" name="auto_approve" value="true"><span class="knob"></span>
+      </label>
+    </div>
+
+    <details class="more" style="margin-top:12px">
+      <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>Voice</summary>
+      <div class="inner">
+        <p class="muted small" style="margin:0 0 10px">From a video, your voice is cloned automatically. With a photo, add 10–30 seconds of you speaking, or a stock voice is used.</p>
+        <span class="btn ghost sm file-chip">Add a voice sample<input type="file" name="voice_sample" accept="audio/*"></span>
+        <span class="muted small" id="voice-name"></span>
+      </div>
+    </details>
+
+    <div class="submit-row">
+      <span class="muted small">A script costs about $0.10. Nothing renders until you approve.</span>
+      <button class="btn" id="go">Write the script <span class="arrow">→</span></button>
+    </div>
+  </div>
+</form>
+
+<section id="library" style="margin-top:72px" class="fade fade-3">
+  <h2 class="section">Library</h2>
+  {% set shown = jobs | rejectattr('status', 'equalto', 'uploading') | rejectattr('error', 'equalto', 'Upload rejected') | list %}
+  {% if shown %}
+  <div class="library">
+    {% for j in shown %}
+    {% set working = j.status in ('new', 'scripting', 'queued', 'rendering') %}
+    <a class="tile" href="/jobs/{{ j.id }}">
+      <div class="frame">
+        <span class="badge {{ 'working' if working else j.status }}">{{ {'new':'writing','scripting':'writing','queued':'rendering','rendering':'rendering','review':'review','done':'ready','failed':'failed'}.get(j.status, j.status) }}</span>
+        <img src="/media/{{ j.id }}/poster" alt="" loading="lazy" onerror="this.style.display='none'">
+      </div>
+      <div class="name">{{ (j.data.script.title if j.data.script else j.brief) or 'Untitled' }}</div>
+      <div class="meta">{% if j.data.seconds %}{{ j.data.seconds|round|int }}s · {% endif %}${{ '%.2f' % j.spent_usd }}</div>
+    </a>
     {% endfor %}
-  </ul>
-  {% else %}<p class="muted">Nothing yet.</p>{% endif %}
-</div>
+  </div>
+  {% else %}
+  <div class="empty">Your videos will live here.</div>
+  {% endif %}
+</section>
+{% endblock %}
 
+{% block scripts %}
 <script>
-const btn = document.getElementById('rec'), info = document.getElementById('recinfo'), input = document.getElementById('narration');
-let rec = null, chunks = [];
-btn.onclick = async () => {
-  if (rec && rec.state === 'recording') { rec.stop(); return; }
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    rec = new MediaRecorder(stream); chunks = [];
-    rec.ondataavailable = e => chunks.push(e.data);
-    rec.onstop = () => {
-      stream.getTracks().forEach(t => t.stop());
-      const type = rec.mimeType || 'audio/webm';
-      const file = new File([new Blob(chunks, { type })], 'voice-note.' + (type.includes('mp4') ? 'm4a' : 'webm'), { type });
-      const dt = new DataTransfer(); dt.items.add(file); input.files = dt.files;
-      btn.classList.remove('on'); btn.textContent = '● Record again'; info.textContent = 'Voice note attached ✓';
-    };
-    rec.start(); btn.classList.add('on'); btn.textContent = '■ Stop'; info.textContent = 'Recording…';
-  } catch (e) { info.textContent = 'Microphone not available; attach a file instead.'; }
-};
-document.getElementById('f').onsubmit = () => { const g = document.getElementById('go'); g.disabled = true; g.textContent = 'Uploading…'; };
+(() => {
+  // --- you: preview the video or photo inside the frame
+  const you = document.getElementById('you'), youInput = you.querySelector('input');
+  youInput.addEventListener('change', () => {
+    you.querySelector('.preview')?.remove();
+    const file = youInput.files[0]; if (!file) { you.classList.remove('has'); return; }
+    const url = URL.createObjectURL(file);
+    const el = document.createElement(file.type.startsWith('video') ? 'video' : 'img');
+    el.className = 'preview'; el.src = url;
+    if (el.tagName === 'VIDEO') { el.muted = true; el.loop = true; el.autoplay = true; el.playsInline = true; }
+    you.prepend(el); you.classList.add('has');
+  });
+  ['dragenter', 'dragover'].forEach(e => you.addEventListener(e, () => you.classList.add('over')));
+  ['dragleave', 'drop'].forEach(e => you.addEventListener(e, () => you.classList.remove('over')));
+
+  // --- products: add, preview, remove (kept in one hidden input)
+  const picker = document.getElementById('product-picker'), hidden = document.getElementById('products');
+  const thumbs = document.getElementById('thumbs'), addTile = thumbs.querySelector('.add');
+  let products = [];
+  function sync() {
+    const dt = new DataTransfer(); products.forEach(f => dt.items.add(f)); hidden.files = dt.files;
+    thumbs.querySelectorAll('.thumb:not(.add)').forEach(t => t.remove());
+    products.forEach((f, i) => {
+      const t = document.createElement('div'); t.className = 'thumb';
+      t.innerHTML = `<img alt=""><button type="button" aria-label="Remove">✕</button>`;
+      t.querySelector('img').src = URL.createObjectURL(f);
+      t.querySelector('button').onclick = () => { products.splice(i, 1); sync(); };
+      thumbs.insertBefore(t, addTile);
+    });
+    addTile.style.display = products.length >= 6 ? 'none' : '';
+  }
+  picker.addEventListener('change', () => { products = products.concat([...picker.files]).slice(0, 6); picker.value = ''; sync(); });
+
+  // --- voice note
+  const btn = document.getElementById('rec'), label = document.getElementById('rec-label'), narration = document.getElementById('narration');
+  let rec = null, chunks = [], t0 = 0, timer = null;
+  const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  btn.onclick = async () => {
+    if (rec && rec.state === 'recording') { rec.stop(); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      rec = new MediaRecorder(stream); chunks = [];
+      rec.ondataavailable = e => chunks.push(e.data);
+      rec.onstop = () => {
+        clearInterval(timer); stream.getTracks().forEach(t => t.stop());
+        const type = rec.mimeType || 'audio/webm';
+        const file = new File([new Blob(chunks, { type })], 'voice-note.' + (type.includes('mp4') ? 'm4a' : 'webm'), { type });
+        const dt = new DataTransfer(); dt.items.add(file); narration.files = dt.files;
+        btn.classList.remove('on'); btn.classList.add('done');
+        label.textContent = `Voice note · ${fmt(Math.round((Date.now() - t0) / 1000))} · record again`;
+      };
+      rec.start(); t0 = Date.now(); btn.classList.remove('done'); btn.classList.add('on');
+      label.textContent = 'Listening · 0:00 · tap to stop';
+      timer = setInterval(() => label.textContent = `Listening · ${fmt(Math.round((Date.now() - t0) / 1000))} · tap to stop`, 500);
+    } catch (e) { label.textContent = 'Microphone unavailable'; }
+  };
+  narration.addEventListener('change', () => { if (narration.files[0] && !btn.classList.contains('done')) label.textContent = `Attached · ${narration.files[0].name}`; });
+  document.querySelector('input[name=voice_sample]').addEventListener('change', e => document.getElementById('voice-name').textContent = e.target.files[0]?.name || '');
+
+  // --- brief grows with the text
+  const brief = document.getElementById('brief');
+  brief.addEventListener('input', () => { brief.style.height = 'auto'; brief.style.height = Math.max(128, brief.scrollHeight) + 'px'; });
+
+  document.getElementById('f').addEventListener('submit', e => {
+    if (!youInput.files.length) { e.preventDefault(); you.classList.add('over'); you.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    if (!brief.value.trim() && !narration.files.length) {
+      e.preventDefault(); brief.placeholder = 'Tell me roughly what you want, or record a voice note.'; brief.focus(); return;
+    }
+    const g = document.getElementById('go'); g.disabled = true; g.innerHTML = 'Uploading…';
+  });
+})();
 </script>
 {% endblock %}

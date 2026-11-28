@@ -1,101 +1,195 @@
 {% extends "base.html" %}
-{% block title %}CaitlyGen · {{ job.data.script.title if job.data.script else 'Job' }}{% endblock %}
-{% block body %}
 {% set s = job.status %}
-<div class="card">
-  <div class="row" style="justify-content:space-between">
-    <h1 style="flex:1 1 auto">{{ job.data.script.title if job.data.script else 'Working on it' }}</h1>
-    <span class="status {{ s }}" style="flex:0 0 auto">{{ s }}</span>
-  </div>
-  <p class="muted">{{ 'Your video (lip-synced digital twin)' if job.mode == 'video' else 'Photo avatar' }} · spent ${{ '%.2f' % job.spent_usd }}{% if estimate and s in ('review','queued','rendering') %} · render estimate ${{ '%.2f' % estimate.total }}{% endif %}</p>
-  {% if s in ('uploading', 'new', 'scripting') %}
-    <p>Writing your script… this page refreshes itself.</p>
-  {% elif s in ('queued', 'rendering') %}
-    <p>Rendering. You can close this tab; you'll get an email when it's done.</p>
-  {% elif s == 'failed' %}
-    <p class="err">{{ job.error }}</p>
-  {% endif %}
-</div>
-
-{% if s == 'done' %}
-<div class="card">
-  <video src="/files/{{ job.id }}/final.mp4" poster="/files/{{ job.id }}/thumb.jpg" controls playsinline></video>
-  <p style="margin-top:14px"><a class="btn" href="/files/{{ job.id }}/final.mp4?download=true">Download MP4</a>
-  <span class="muted">{{ job.data.seconds }}s</span></p>
-</div>
-{% endif %}
-
-{% if job.data.script and s in ('review', 'failed', 'done') %}
-<div class="card">
-  <h2>{{ 'Edit the script' if s == 'review' else 'Change the script and render again' }}</h2>
-  <p class="muted">{{ job.data.script.angle }}</p>
-  <div id="segs"></div>
-  <p><button type="button" class="ghost" id="add">+ Add line</button></p>
-  <form method="post" action="/jobs/{{ job.id }}/script" id="sf">
-    <input type="hidden" name="script_json" id="sj">
-    <div class="row">
-      <button name="action" value="approve" style="flex:0 0 auto">Approve &amp; render</button>
-      <button name="action" value="save" class="ghost" style="flex:0 0 auto">Save draft</button>
-      <span class="muted" id="est"></span>
+{% set script = job.data.script %}
+{% set writing = s in ('uploading', 'new', 'scripting') %}
+{% set rendering = s in ('queued', 'rendering') %}
+{% block title %}{{ script.title if script else 'Writing…' }} · CaitlyGen{% endblock %}
+{% block body %}
+<div class="studio">
+  <!-- Stage: the phone preview -->
+  <aside class="stage fade">
+    <div class="phone {{ 'shimmer' if writing or rendering }}">
+      {% if s == 'done' %}
+        <video src="/files/{{ job.id }}/final.mp4" poster="/media/{{ job.id }}/poster" controls playsinline></video>
+      {% else %}
+        <img src="/media/{{ job.id }}/poster" alt="" onerror="this.style.display='none'">
+        {% if writing or rendering %}
+        <div class="veil">
+          <div>
+            <div class="spinner"></div>
+            <p id="stage-label">{{ 'Writing your script' if writing else 'In the edit' }}</p>
+          </div>
+        </div>
+        {% endif %}
+      {% endif %}
     </div>
-  </form>
-</div>
+    <div class="facts">
+      <span>{{ 'Your video · lip-synced' if job.mode == 'video' else 'Photo · animated' }}</span>
+      <span>${{ '%.2f' % job.spent_usd }} spent</span>
+    </div>
+    {% if s == 'done' %}
+    <a class="btn" href="/files/{{ job.id }}/final.mp4?download=true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
+      Download · {{ job.data.seconds }}s
+    </a>
+    {% endif %}
+  </aside>
 
-<div class="card">
-  <h2>Start the script over</h2>
-  <form method="post" action="/jobs/{{ job.id }}/rewrite">
-    <textarea name="brief">{{ job.brief }}</textarea>
-    <p><button class="ghost">Rewrite script (~$0.10)</button></p>
-  </form>
-</div>
+  <!-- Desk: title, progress, script -->
+  <section class="fade fade-2">
+    <p class="eyebrow">
+      {% if writing %}Writing{% elif s == 'review' %}Your script{% elif rendering %}Rendering{% elif s == 'done' %}Ready{% else %}Needs attention{% endif %}
+    </p>
+    <h1 class="title">{{ script.title if script else 'Shaping your idea…' }}</h1>
+    {% if script and script.angle %}<p class="angle">{{ script.angle }}</p>{% endif %}
 
+    {% set order = ['script', 'voice', 'avatar', 'edit', 'done'] %}
+    {% set now = 'script' if writing else ('done' if s == 'done' else (job.stage or ('voice' if rendering else 'script'))) %}
+    {% if s == 'review' %}{% set now = 'review' %}{% endif %}
+    <div class="steps" id="steps" data-now="{{ now }}">
+      {% for key, name in [('script','Script'), ('voice','Voice'), ('avatar','Lips'), ('edit','Edit'), ('done','Ready')] %}
+      <div class="s" data-k="{{ key }}"><div class="bar"></div><span>{{ name }}</span></div>
+      {% endfor %}
+    </div>
+
+    {% if s == 'failed' %}<p class="note" style="margin-top:22px">{{ job.error }}</p>{% endif %}
+    {% if rendering %}<p class="muted" style="margin-top:22px">You can close this tab. An email arrives when it's ready.</p>{% endif %}
+    {% if writing %}<p class="muted" style="margin-top:22px">About a minute. You'll get an email when the script is ready to review.</p>{% endif %}
+
+    {% if script and s in ('review', 'failed', 'done') %}
+      {% if s == 'done' %}
+      <details class="more" style="margin-top:34px">
+        <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>Edit the script and render again</summary>
+        <div class="inner">{{ editor() }}</div>
+      </details>
+      {% else %}
+        {{ editor() }}
+      {% endif %}
+
+      <details class="more" style="margin-top:28px">
+        <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>Start over with a new idea</summary>
+        <form class="inner" method="post" action="/jobs/{{ job.id }}/rewrite" style="display:grid;gap:12px">
+          <textarea class="prompt input" name="brief" style="font-size:16px;min-height:110px;padding:14px;height:auto">{{ job.brief }}</textarea>
+          <div><button class="btn ghost sm">Rewrite the script · ~$0.10</button></div>
+        </form>
+      </details>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+
+{% macro editor() %}
+<div class="timeline" id="timeline" aria-hidden="true"></div>
+<div class="timeline-legend"><span>0s</span><span id="total">—</span></div>
+<div class="lines" id="lines"></div>
+<button type="button" class="btn ghost sm add-line" id="add">+ Add a line</button>
+<form method="post" action="/jobs/{{ job.id }}/script" id="sf" class="dock">
+  <input type="hidden" name="script_json" id="sj">
+  <span class="est" id="est">—</span>
+  <span class="actions">
+    <button class="btn ghost sm" name="action" value="save">Save</button>
+    <button class="btn sm" name="action" value="approve">{{ 'Render again' if job.status == 'done' else 'Render video' }} <span class="arrow">→</span></button>
+  </span>
+</form>
+{% endmacro %}
+
+{% block scripts %}
 <script>
-const N_PRODUCTS = {{ n_products }};
-const MODE = {{ job.mode | tojson }};
-let segs = {{ job.data.script.segments | tojson }};
-const box = document.getElementById('segs');
-function render() {
-  box.innerHTML = '';
-  segs.forEach((seg, i) => {
-    const el = document.createElement('div'); el.className = 'seg';
-    let opts = '<option value="avatar">You on camera</option>';
-    for (let p = 0; p < N_PRODUCTS; p++) opts += `<option value="product:${p}">Product photo ${p + 1}</option>`;
-    el.innerHTML = `<div class="row"><select>${opts}</select>
-      <span class="muted" style="flex:1 1 auto">~${Math.max(1, Math.round(seg.say.split(/\s+/).filter(Boolean).length / 2.6))}s</span>
-      <button type="button" class="ghost" data-up style="flex:0 0 auto">↑</button>
-      <button type="button" class="ghost" data-del style="flex:0 0 auto">✕</button></div>
-      <textarea></textarea>`;
-    const sel = el.querySelector('select'), ta = el.querySelector('textarea');
-    sel.value = seg.visual === 'product' ? `product:${seg.product_index}` : 'avatar';
-    ta.value = seg.say;
-    sel.onchange = () => { const [v, p] = sel.value.split(':'); seg.visual = v; seg.product_index = +(p || 0); est(); };
-    ta.oninput = () => { seg.say = ta.value; est(); };
-    el.querySelector('[data-del]').onclick = () => { segs.splice(i, 1); render(); };
-    el.querySelector('[data-up]').onclick = () => { if (i) { [segs[i - 1], segs[i]] = [segs[i], segs[i - 1]]; render(); } };
-    box.appendChild(el);
+(() => {
+  // progress steps
+  const steps = document.getElementById('steps');
+  const ORDER = ['script', 'voice', 'avatar', 'edit', 'done'];
+  const LABEL = { voice: 'Recording the voice', avatar: 'Syncing the lips', edit: 'Cutting it together', script: 'Writing your script' };
+  function paint(now) {
+    const idx = now === 'review' ? 1 : ORDER.indexOf(now);
+    steps.querySelectorAll('.s').forEach((el, i) => {
+      el.classList.toggle('done', i < idx || now === 'done');
+      el.classList.toggle('now', i === idx && now !== 'done' && now !== 'review');
+    });
+  }
+  paint(steps.dataset.now);
+
+  {% if writing or rendering %}
+  const was = {{ job.status | tojson }};
+  setInterval(async () => {
+    try {
+      const j = await (await fetch('/api/jobs/{{ job.id }}')).json();
+      if (j.status !== was) return location.reload();
+      if (j.stage) { paint(j.stage); const l = document.getElementById('stage-label'); if (l) l.textContent = LABEL[j.stage] || l.textContent; }
+    } catch (e) {}
+  }, 3000);
+  {% endif %}
+
+  {% if script and job.status in ('review', 'failed', 'done') %}
+  const N = {{ job.data.products | length }}, MODE = {{ job.mode | tojson }}, P = {{ prices | tojson }}, ID = {{ job.id | tojson }};
+  let segs = {{ script.segments | tojson }};
+  const lines = document.getElementById('lines'), tl = document.getElementById('timeline');
+  const words = t => t.split(/\s+/).filter(Boolean).length;
+  const secs = t => Math.max(1, words(t) / 2.6);
+  const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  function timeline() {
+    tl.innerHTML = '';
+    segs.forEach((s, i) => {
+      const b = document.createElement('i');
+      b.style.flexGrow = secs(s.say);
+      if (s.visual === 'product') { b.className = 'prod'; b.style.backgroundImage = `url(/media/${ID}/product${s.product_index})`; }
+      else b.className = 'you';
+      b.dataset.i = i; tl.appendChild(b);
+    });
+    const total = segs.reduce((a, s) => a + secs(s.say), 0);
+    const talk = segs.filter(s => s.visual === 'avatar').reduce((a, s) => a + secs(s.say), 0);
+    const chars = segs.reduce((a, s) => a + s.say.length, 0);
+    const avatar = MODE === 'video' ? P.lipsync_flat_upto_40s + Math.max(0, talk - 40) * P.lipsync_per_sec_over_40 : talk * P.photo_avatar_per_sec;
+    document.getElementById('total').textContent = `${Math.round(total)}s`;
+    document.getElementById('est').innerHTML = `<b>~${Math.round(total)}s</b> · about $${(avatar + chars / 1000 * P.tts_per_1k_chars).toFixed(2)} to render`;
+    lines.querySelectorAll('.secs').forEach((el, i) => el.textContent = segs[i] ? `${Math.round(secs(segs[i].say))}s` : '');
+  }
+  function hot(i, on) { tl.children[i]?.classList.toggle('hot', on); }
+  function grow(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }
+
+  function render() {
+    lines.innerHTML = '';
+    segs.forEach((seg, i) => {
+      const el = document.createElement('div'); el.className = 'line'; el.style.animationDelay = `${i * 30}ms`;
+      let shots = `<button type="button" class="shot ${seg.visual === 'avatar' ? 'on' : ''}" data-v="avatar">You</button>`;
+      for (let p = 0; p < N; p++) {
+        const on = seg.visual === 'product' && seg.product_index === p;
+        shots += `<button type="button" class="shot ${on ? 'on' : ''}" data-v="product" data-p="${p}" title="Product ${p + 1}"><img src="/media/${ID}/product${p}" alt="">${p + 1}</button>`;
+      }
+      el.innerHTML = `<span class="num">${String(i + 1).padStart(2, '0')}</span>
+        <div><textarea rows="1" aria-label="Line ${i + 1}">${esc(seg.say)}</textarea>
+          <div class="shots">${shots}<span class="secs"></span></div></div>
+        <div class="tools">
+          <button type="button" class="icon-btn" data-a="up" title="Move up"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 19V5m-6 6l6-6 6 6"/></svg></button>
+          <button type="button" class="icon-btn" data-a="del" title="Remove"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>`;
+      const ta = el.querySelector('textarea');
+      ta.addEventListener('input', () => { seg.say = ta.value; grow(ta); timeline(); });
+      el.querySelectorAll('.shot').forEach(b => b.onclick = () => {
+        seg.visual = b.dataset.v; seg.product_index = +(b.dataset.p || 0);
+        el.querySelectorAll('.shot').forEach(x => x.classList.toggle('on', x === b)); timeline();
+      });
+      el.querySelector('[data-a=up]').onclick = () => { if (i) { [segs[i - 1], segs[i]] = [segs[i], segs[i - 1]]; render(); } };
+      el.querySelector('[data-a=del]').onclick = () => { segs.splice(i, 1); render(); };
+      el.addEventListener('mouseenter', () => hot(i, true)); el.addEventListener('mouseleave', () => hot(i, false));
+      ta.addEventListener('focus', () => hot(i, true)); ta.addEventListener('blur', () => hot(i, false));
+      lines.appendChild(el); requestAnimationFrame(() => grow(ta));
+    });
+    timeline();
+  }
+  document.getElementById('add').onclick = () => {
+    segs.push({ visual: 'avatar', product_index: 0, say: '' }); render();
+    lines.lastElementChild?.querySelector('textarea').focus();
+  };
+  document.getElementById('sf').addEventListener('submit', e => {
+    document.getElementById('sj').value = JSON.stringify({ segments: segs });
+    // Keep the clicked button enabled so its action is sent; just block double submits.
+    if (e.target.dataset.sent) return e.preventDefault();
+    e.target.dataset.sent = '1'; if (e.submitter) e.submitter.style.opacity = '.5';
   });
-  est();
-}
-function est() {
-  const words = s => s.split(/\s+/).filter(Boolean).length;
-  const all = segs.reduce((a, s) => a + words(s.say), 0), talk = segs.filter(s => s.visual === 'avatar').reduce((a, s) => a + words(s.say) / 2.6, 0);
-  const chars = segs.reduce((a, s) => a + s.say.length, 0);
-  const P = {{ prices | tojson }};
-  const avatar = MODE === 'video' ? P.lipsync_flat_upto_40s + Math.max(0, talk - 40) * P.lipsync_per_sec_over_40 : talk * P.photo_avatar_per_sec;
-  document.getElementById('est').textContent = `~${Math.round(all / 2.6)}s video · ~$${(avatar + chars / 1000 * P.tts_per_1k_chars).toFixed(2)} to render`;
-}
-document.getElementById('add').onclick = () => { segs.push({ visual: 'avatar', product_index: 0, say: '' }); render(); };
-document.getElementById('sf').onsubmit = () => { document.getElementById('sj').value = JSON.stringify({ segments: segs }); };
-render();
+  render();
+  {% endif %}
+})();
 </script>
-{% endif %}
-
-{% if s in ('uploading', 'new', 'scripting', 'queued', 'rendering') %}
-<script>
-setInterval(async () => {
-  const r = await fetch('/api/jobs/{{ job.id }}'); const j = await r.json();
-  if (j.status !== {{ s | tojson }}) location.reload();
-}, 4000);
-</script>
-{% endif %}
 {% endblock %}

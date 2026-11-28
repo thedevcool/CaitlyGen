@@ -12,6 +12,8 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
 
@@ -47,6 +49,17 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="CaitlyGen", lifespan=lifespan, dependencies=[Depends(auth)])
+app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
+
+
+@app.exception_handler(StarletteHTTPException)
+async def friendly_errors(request: Request, exc: StarletteHTTPException):
+    """Show errors as a page in the browser, JSON to scripts."""
+    if "text/html" in request.headers.get("accept", "") and exc.status_code != 401:
+        return TEMPLATES.TemplateResponse(request, "error.html", {
+            "message": exc.detail, "remaining": costs.balance(), "credit": costs.credit(), "mock": settings.mock,
+        }, status_code=exc.status_code)
+    return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=getattr(exc, "headers", None))
 
 
 def _save(upload: UploadFile, dest: Path) -> Path:
@@ -128,7 +141,12 @@ def create_job(
     try:
         av = _save(avatar, d / "avatar")
         mode = "video" if media.is_video(av) else "photo"
+        poster = av
+        if mode == "video":
+            poster = job_dir(job_id) / "presenter.jpg"
+            media.run(["-ss", "0.5", "-i", str(av), "-frames:v", "1", "-vf", "scale=720:-2", str(poster)])
         data = {
+            "poster": str(poster),
             "avatar": str(av),
             "products": [str(_save(p, d / f"product{i}")) for i, p in enumerate(products)],
             "target_seconds": target_seconds,
@@ -168,7 +186,8 @@ def job_page(request: Request, job_id: str):
 @app.get("/api/jobs/{job_id}")
 def job_status(job_id: str):
     job = _job_or_404(job_id)
-    return JSONResponse({"status": job["status"], "error": job["error"], "spent_usd": job["spent_usd"]})
+    return JSONResponse({"status": job["status"], "stage": job.get("stage", ""), "error": job["error"],
+                         "spent_usd": job["spent_usd"]})
 
 
 @app.post("/jobs/{job_id}/script")
@@ -207,6 +226,27 @@ def rewrite(job_id: str, brief: str = Form("")):
         raise HTTPException(409, "This job is busy.")
     db.update_job(job_id, brief=brief or job["brief"], status="new", error="")
     return RedirectResponse(f"/jobs/{job_id}", status_code=303)
+
+
+@app.get("/media/{job_id}/{kind}")
+def job_media(job_id: str, kind: str):
+    """Poster (finished thumbnail or presenter frame) and product photos, for the studio UI."""
+    job = _job_or_404(job_id)
+    data, d = job["data"], job_dir(job_id)
+    path: Path | None = None
+    if kind == "poster":
+        for candidate in (d / "thumb.jpg", data.get("poster"), None if job["mode"] == "video" else data.get("avatar")):
+            if candidate and Path(candidate).exists():
+                path = Path(candidate)
+                break
+    elif kind.startswith("product") and kind[7:].isdigit():
+        products = data.get("products", [])
+        i = int(kind[7:])
+        if i < len(products):
+            path = Path(products[i])
+    if path is None or not path.exists():
+        raise HTTPException(404)
+    return FileResponse(path, headers={"Cache-Control": "private, max-age=3600"})
 
 
 @app.get("/files/{job_id}/{name}")

@@ -42,6 +42,7 @@ def prepare(job: dict) -> None:
             data["voice_ref"] = str(media.extract_audio(avatar, d / "voice_ref.wav", start, 20))
     else:
         presenter = avatar
+    data["poster"] = str(presenter)
 
     costs.check(settings.prices.llm_per_call, "Writing the script")
     script = llm.write_script(brief, [Path(p) for p in data["products"]], presenter, data["target_seconds"])
@@ -73,6 +74,7 @@ def render(job: dict) -> None:
     products = [Path(p) for p in data["products"]]
 
     # 1. Voice, one file per segment so we know exact timings.
+    db.update_job(jid, stage="voice")
     seg_audio: list[Path] = []
     for i, seg in enumerate(segments):
         seg_audio.append(fal.tts(seg["say"], d / f"seg{i}.wav", voice_ref))
@@ -83,6 +85,7 @@ def render(job: dict) -> None:
         raise ValueError(f"The voice-over runs {total:.0f}s; the limit is {settings.max_video_seconds}s. Shorten the script.")
 
     # 2. One talking-avatar render covering only the parts where the presenter is on screen.
+    db.update_job(jid, stage="avatar")
     talk_idx = [i for i, s in enumerate(segments) if s["visual"] == "avatar"]
     avatar_video: Path | None = None
     if talk_idx:
@@ -96,6 +99,7 @@ def render(job: dict) -> None:
         costs.charge(jid, "avatar", costs.lipsync_cost(talk_seconds, job["mode"]))
 
     # 3. Edit: avatar slices and product cutaways in script order.
+    db.update_job(jid, stage="edit")
     clips: list[Path] = []
     offset = 0.0
     for i, seg in enumerate(segments):
@@ -119,7 +123,7 @@ def render(job: dict) -> None:
 
     data["output"] = str(final)
     data["seconds"] = round(media.duration(final), 1)
-    db.update_job(jid, status="done", data=data)
+    db.update_job(jid, status="done", data=data, stage="")
     spent = (db.get_job(jid) or {}).get("spent_usd", 0)
     notify.send(f"CaitlyGen: video ready · ${spent:.2f} spent · ${costs.balance():.2f} left",
                 f"\"{script.get('title', 'Your video')}\" is done ({data['seconds']}s).\n"

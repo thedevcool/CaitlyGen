@@ -1,51 +1,72 @@
 {% extends "base.html" %}
-{% block title %}CaitlyGen · Credit{% endblock %}
+{% block title %}Credit · CaitlyGen{% endblock %}
 {% block body %}
-{% set share = (remaining / credit * 100) if credit > 0 else 0 %}
-<div class="card">
-  <p class="muted" style="margin:0">Credit left</p>
-  <div class="big">${{ '%.2f' % remaining }}</div>
-  <div class="bar{{ ' low' if share < 25 }}" style="height:8px;margin:10px 0"><i style="width:{{ [[share, 0]|max, 100]|min }}%"></i></div>
-  <p class="muted">${{ '%.2f' % spent }} spent of ${{ '%.2f' % credit }} paid in. You get an email with the balance after every video, and when you drop below 50%, 25% and 10%. Nothing paid runs once the balance can't cover it.</p>
+{% set share = [[(remaining / credit) if credit > 0 else 0, 0]|max, 1]|min %}
+{% set c = 2 * 3.14159 * 76 %}
+<section class="wallet-hero fade">
+  <svg class="big-ring{{ ' low' if share < 0.25 }}" viewBox="0 0 168 168" aria-hidden="true">
+    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="{{ '#ff4b2b' if share < 0.25 else '#ffffff' }}"/><stop offset="1" stop-color="#ffb38a"/>
+    </linearGradient></defs>
+    <circle class="track" cx="84" cy="84" r="76"/>
+    <circle class="fill" cx="84" cy="84" r="76" stroke-dasharray="{{ c }}" stroke-dashoffset="{{ c }}" data-to="{{ c * (1 - share) }}"/>
+  </svg>
+  <div>
+    <p class="eyebrow">Credit left</p>
+    <div class="amount">${{ '%.2f' % remaining }}<small>of ${{ '%.2f' % credit }}</small></div>
+    <p class="lede" style="margin-top:14px">You get an email after every video with what it cost and what's left, and again at 50%, 25% and 10%. Nothing paid runs once the balance can't cover it.</p>
+  </div>
+</section>
+
+<div class="grid-2 fade fade-2" style="margin-top:48px">
+  <div class="panel">
+    <h2 class="section">Add credit</h2>
+    <p class="muted small" style="margin:-6px 0 16px">Top up on fal.ai and console.anthropic.com, then record the total here.</p>
+    <form method="post" action="/wallet" style="display:grid;gap:10px">
+      <input type="hidden" name="action" value="topup">
+      <input class="input" type="number" name="usd" min="0.01" step="0.01" placeholder="Amount, e.g. 10" required>
+      <div class="inline-form">
+        <input class="input" type="text" name="note" placeholder="Note (optional)">
+        <button class="btn">Add</button>
+      </div>
+    </form>
+  </div>
+  <div class="panel">
+    <h2 class="section">Match the providers</h2>
+    <p class="muted small" style="margin:-6px 0 16px">CaitlyGen counts at list prices. If the dashboards show a different amount left, set it here.</p>
+    <form method="post" action="/wallet" class="inline-form">
+      <input type="hidden" name="action" value="set">
+      <input class="input" type="number" name="usd" min="0" step="0.01" placeholder="{{ '%.2f' % remaining }}" required>
+      <button class="btn ghost">Set</button>
+    </form>
+  </div>
 </div>
 
-<div class="card">
-  <h2>Add credit</h2>
-  <p class="muted">Top up on fal.ai (voice and lip-sync) and console.anthropic.com (scripts), then record the total here.</p>
-  <form method="post" action="/wallet" class="row">
-    <input type="hidden" name="action" value="topup">
-    <input type="number" name="usd" min="0.01" step="0.01" placeholder="10.00" required>
-    <input type="text" name="note" placeholder="Note (optional)" style="width:100%;font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px">
-    <button style="flex:0 0 auto">Add</button>
-  </form>
+<div class="grid-2 fade fade-3" style="margin-top:20px">
+  <div class="panel">
+    <h2 class="section">Spending</h2>
+    {% if charges %}
+    <div class="rows">
+      {% for c in charges %}
+      <div class="row-item"><a href="/jobs/{{ c.job_id }}">{{ {'script':'Script','transcribe':'Voice note','voice':'Voice','avatar':'Lip-sync'}.get(c.step, c.step) }}</a><span class="amt">−${{ '%.3f' % c.usd }}</span></div>
+      {% endfor %}
+    </div>
+    {% else %}<p class="faint" style="margin:0">Nothing spent yet.</p>{% endif %}
+  </div>
+  <div class="panel">
+    <h2 class="section">Credit added</h2>
+    <div class="rows">
+      {% for t in topups %}
+      <div class="row-item"><span>{{ t.note }}</span><span class="amt {{ 'plus' if t.usd >= 0 }}">{{ '+' if t.usd >= 0 else '−' }}${{ '%.2f' % (t.usd|abs) }}</span></div>
+      {% else %}<p class="faint" style="margin:0">None yet.</p>{% endfor %}
+    </div>
+  </div>
 </div>
-
-<div class="card">
-  <h2>Correct the balance</h2>
-  <p class="muted">CaitlyGen tracks spend from list prices. If the providers' dashboards show a different total left, enter it here to match.</p>
-  <form method="post" action="/wallet" class="row">
-    <input type="hidden" name="action" value="set">
-    <input type="number" name="usd" min="0" step="0.01" placeholder="{{ '%.2f' % remaining }}" required>
-    <button class="ghost" style="flex:0 0 auto">Set balance</button>
-  </form>
-</div>
-
-<div class="card">
-  <h2>Spending</h2>
-  {% if charges %}
-  <table>
-    {% for c in charges %}
-    <tr><td><a href="/jobs/{{ c.job_id }}">{{ c.step }}</a></td><td class="num">−${{ '%.3f' % c.usd }}</td></tr>
-    {% endfor %}
-  </table>
-  {% else %}<p class="muted">Nothing spent yet.</p>{% endif %}
-  {% if topups %}
-  <h2 style="margin-top:20px">Credit added</h2>
-  <table>
-    {% for t in topups %}
-    <tr><td>{{ t.note }}</td><td class="num">{{ '+' if t.usd >= 0 else '−' }}${{ '%.2f' % (t.usd|abs) }}</td></tr>
-    {% endfor %}
-  </table>
-  {% endif %}
-</div>
+{% endblock %}
+{% block scripts %}
+<script>
+requestAnimationFrame(() => setTimeout(() => {
+  const f = document.querySelector('.big-ring .fill'); f.style.strokeDashoffset = f.dataset.to;
+}, 120));
+</script>
 {% endblock %}

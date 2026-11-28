@@ -54,6 +54,8 @@ def _conn() -> sqlite3.Connection:
 
 with _conn() as _c:
     _c.executescript(SCHEMA)
+    if "stage" not in {r[1] for r in _c.execute("PRAGMA table_info(jobs)")}:
+        _c.execute("ALTER TABLE jobs ADD COLUMN stage TEXT NOT NULL DEFAULT ''")  # live progress label
 
 
 def _month() -> str:
