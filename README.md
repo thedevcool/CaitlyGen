@@ -158,6 +158,15 @@ Every render is loudness-normalised for social (−14 LUFS).
 
 The Director knows all of these: "slide into line 2 with a whoosh, put an arrow on the product shot, green screen me onto photo 2".
 
+### Library: projects, versions and scenes
+
+- **Projects**: pick or create a project on the new-video page (for example, "Shea butter launch"). The **Library** lists every project; videos without one sit in **Unsorted**. Rename a project by clicking its name.
+- **Versions**: every render is kept. Re-rendering with a new caption style or look adds v2, v3 and so on instead of overwriting. Play any version in place, download it, or delete it. Delete the newest one and the previous version becomes the main video again.
+- **Scenes**: each shot of the latest render is saved as its own clip with the voice but no captions, look or music, so you can re-cut it in CapCut or anywhere else. AI scene stills used in the video are listed too.
+- **Downloads**: any single version or scene, **Download video + all scenes (.zip)** per video, and **Download all (.zip)** per project (the latest version of each video).
+- **Delete**: a version, a scene, a whole video (from its page or the ⋯ menu in the project), or a whole project. You can delete only the project and keep its videos (they move to Unsorted), or delete it with everything in it. What a deleted video cost stays in your spending history.
+- **Move** a video to another project from the ⋯ menu or its page.
+
 ### Research
 
 With **Research it online** on, the AI searches the web for your product before writing (up to 4 searches): what it is, key facts, why people buy it, common doubts, hook ideas and claims to avoid. It reads the brand and name off your product photos. The script uses those notes, and your brief wins if they disagree. On the script page, **What the research found** shows the notes and the sources they came from.
@@ -237,6 +246,7 @@ caitlygen/
   costs.py            estimates, the prepaid wallet, balance alerts
   learning.py         self-learning playbook from edits and results
   music.py            music library: uploads and AI-generated tracks
+  vault.py            video gallery: versions, scenes, zips, deleting
   db.py               SQLite: jobs, top-ups, spend ledger
   notify.py           email over SMTP
   providers/llm.py    script writer and director (Anthropic API, structured output)

@@ -14,11 +14,12 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
 
-from . import costs, db, learning, music, worker
+from . import costs, db, learning, music, vault, worker
 from .config import settings
 from .pipeline import edit, images, media
 from .providers import fal, llm
@@ -90,6 +91,8 @@ def _has_file(f: UploadFile | None) -> bool:
 def index(request: Request):
     return TEMPLATES.TemplateResponse(request, "index.html", {
         "jobs": db.list_jobs(30),
+        "projects": db.list_projects(),
+        "current_project": request.query_params.get("project", ""),
         "picked_me": request.query_params.get("me", ""),
         "picked_products": [i for i in request.query_params.get("products", "").split(",") if i][:MAX_PRODUCTS],
         "gallery": [i for i in db.list_images(60) if i["status"] == "done"],
@@ -146,6 +149,8 @@ def create_job(
     auto_approve: bool = Form(False),
     research: bool = Form(False),
     scenes: bool = Form(False),
+    project: str = Form(""),
+    new_project: str = Form(""),
 ):
     products = [p for p in products if _has_file(p)]
     picked = [i for i in product_images.split(",") if i.strip()]
@@ -201,8 +206,15 @@ def create_job(
         shutil.rmtree(job_dir(job_id), ignore_errors=True)
         db.update_job(job_id, status="failed", error="Upload rejected")
         raise
-    db.update_job(job_id, mode=mode, data=data, status="new")
+    db.update_job(job_id, mode=mode, data=data, status="new", project_id=_pick_project(project, new_project))
     return RedirectResponse(f"/jobs/{job_id}", status_code=303)
+
+
+def _pick_project(project_id: str, new_name: str) -> str:
+    if new_name.strip():
+        existing = db.find_project(new_name)
+        return existing["id"] if existing else db.create_project(new_name)
+    return project_id if project_id and db.get_project(project_id) else ""
 
 
 # ------------------------------------------------------------------ image studio
@@ -290,6 +302,9 @@ def job_page(request: Request, job_id: str):
         "job": job, "estimate": est, "remaining": costs.balance(), "credit": costs.credit(),
         "n_products": len(job["data"].get("products", [])), "mock": settings.mock,
         "prices": dataclasses.asdict(settings.prices), "ed": ed,
+        "versions": vault.versions(job) if job["status"] in ("done", "review", "failed") else [],
+        "scenes": vault.scenes(job), "scene_images": vault.scene_images(job),
+        "project": db.get_project(job.get("project_id") or ""), "projects": db.list_projects(),
         "opts": {"caption_style": edit.CAPTION_STYLES, "caption_position": edit.POSITIONS,
                  "look": {k: v[0] for k, v in edit.LOOKS.items()}, "pace": {k: v[0] for k, v in edit.PACES.items()}},
         "music_name": _music_name(job["data"].get("music")),
@@ -395,6 +410,144 @@ def director(job_id: str, message: str = Form(...)):
     data["director_log"] = data["director_log"][-20:]
     est = _store_plan(job, segs, take.edit.model_dump(), render=take.render_now)
     return JSONResponse({"reply": take.reply, "render": take.render_now, "estimate": est})
+
+
+# ------------------------------------------------------------------ library: projects, versions, scenes
+def _zip_response(path: Path, name: str) -> FileResponse:
+    return FileResponse(path, media_type="application/zip", filename=name,
+                        background=BackgroundTask(lambda: path.unlink(missing_ok=True)))
+
+
+def _back(request: Request, fallback: str) -> RedirectResponse:
+    nxt = request.query_params.get("next", "")
+    return RedirectResponse(nxt if nxt.startswith("/") and not nxt.startswith("//") else fallback, status_code=303)
+
+
+@app.get("/library")
+def library_page(request: Request):
+    projects = db.list_projects()
+    covers = {}
+    for pr in projects:
+        jobs = db.jobs_in_project(pr["id"])
+        covers[pr["id"]] = [j["id"] for j in jobs[:3]]
+    unsorted = db.jobs_in_project("")
+    return TEMPLATES.TemplateResponse(request, "library.html", {
+        "projects": projects, "covers": covers, "unsorted": unsorted, "title": vault.title,
+        "remaining": costs.balance(), "credit": costs.credit(), "mock": settings.mock, "active": "library",
+    })
+
+
+@app.post("/projects")
+def project_create(name: str = Form(...)):
+    pid = db.create_project(name)
+    return RedirectResponse(f"/projects/{pid}", status_code=303)
+
+
+@app.get("/projects/{pid}")
+def project_page(request: Request, pid: str):
+    if pid == "unsorted":
+        pr, jobs = {"id": "unsorted", "name": "Unsorted"}, db.jobs_in_project("")
+    else:
+        pr = db.get_project(pid)
+        if not pr:
+            raise HTTPException(404, "No such project")
+        jobs = db.jobs_in_project(pid)
+    items = [{"job": j, "title": vault.title(j), "versions": vault.versions(j), "scenes": vault.scenes(j),
+              "scene_images": vault.scene_images(j)} for j in jobs]
+    return TEMPLATES.TemplateResponse(request, "project.html", {
+        "project": pr, "items": items, "projects": db.list_projects(),
+        "remaining": costs.balance(), "credit": costs.credit(), "mock": settings.mock, "active": "library",
+    })
+
+
+@app.post("/projects/{pid}/rename")
+def project_rename(pid: str, name: str = Form(...)):
+    if db.get_project(pid):
+        db.rename_project(pid, name)
+    return RedirectResponse(f"/projects/{pid}", status_code=303)
+
+
+@app.post("/projects/{pid}/delete")
+def project_delete(pid: str, with_videos: bool = Form(False)):
+    if db.get_project(pid):
+        vault.delete_project(pid, with_videos)
+    return RedirectResponse("/library", status_code=303)
+
+
+@app.get("/projects/{pid}/download.zip")
+def project_zip(pid: str):
+    pr = db.get_project(pid) if pid != "unsorted" else {"id": "", "name": "Unsorted"}
+    if not pr:
+        raise HTTPException(404)
+    return _zip_response(vault.zip_project(pr["id"]), f"{vault._safe(pr['name'], 'project')}.zip")
+
+
+@app.post("/jobs/{job_id}/move")
+def job_move(request: Request, job_id: str, project: str = Form(""), new_project: str = Form("")):
+    _job_or_404(job_id)
+    db.update_job(job_id, project_id=_pick_project(project, new_project))
+    return _back(request, f"/jobs/{job_id}")
+
+
+@app.post("/jobs/{job_id}/delete")
+def job_delete(job_id: str):
+    job = _job_or_404(job_id)
+    pid = job.get("project_id") or "unsorted"
+    try:
+        vault.delete_video(job)
+    except RuntimeError as e:
+        raise HTTPException(409, str(e))
+    return RedirectResponse(f"/projects/{pid}", status_code=303)
+
+
+@app.get("/jobs/{job_id}/v/{n}.mp4")
+def version_video(job_id: str, n: int, download: bool = False):
+    job = _job_or_404(job_id)
+    path = vault.version_file(job, n)
+    if not path:
+        raise HTTPException(404)
+    return FileResponse(path, media_type="video/mp4",
+                        filename=vault.download_name(job, f"v{n}.mp4") if download else None)
+
+
+@app.get("/jobs/{job_id}/v/{n}.jpg")
+def version_thumb(job_id: str, n: int):
+    path = job_dir(_job_or_404(job_id)["id"]) / "versions" / f"v{n}.jpg"
+    if not path.exists():
+        raise HTTPException(404)
+    return FileResponse(path)
+
+
+@app.post("/jobs/{job_id}/v/{n}/delete")
+def version_delete(request: Request, job_id: str, n: int):
+    job = _job_or_404(job_id)
+    if job["status"] in vault.BUSY:
+        raise HTTPException(409, "Wait for the current render to finish.")
+    vault.delete_version(job, n)
+    return _back(request, f"/jobs/{job_id}")
+
+
+@app.get("/jobs/{job_id}/scene/{i}.{ext}")
+def scene_media(job_id: str, i: int, ext: str, download: bool = False):
+    job = _job_or_404(job_id)
+    if ext not in ("mp4", "jpg"):
+        raise HTTPException(404)
+    path = vault.scene_file(job, i, ext)
+    if not path:
+        raise HTTPException(404)
+    return FileResponse(path, filename=vault.download_name(job, f"scene{i:02d}.{ext}") if download else None)
+
+
+@app.post("/jobs/{job_id}/scene/{i}/delete")
+def scene_delete(request: Request, job_id: str, i: int):
+    vault.delete_scene(_job_or_404(job_id), i)
+    return _back(request, f"/jobs/{job_id}")
+
+
+@app.get("/jobs/{job_id}/download.zip")
+def video_zip(job_id: str):
+    job = _job_or_404(job_id)
+    return _zip_response(vault.zip_video(job), vault.download_name(job, "with-scenes.zip"))
 
 
 def _music_name(path: str | None) -> str:

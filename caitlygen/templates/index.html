@@ -57,6 +57,18 @@
     <hr class="hr">
 
     <div class="toolbar">
+      <span class="field-label" style="margin:0">Project</span>
+      <div class="proj-pick">
+        <select class="input" name="project" id="project-sel" aria-label="Project">
+          <option value="">Unsorted</option>
+          {% for p in projects %}<option value="{{ p.id }}" {{ 'selected' if current_project == p.id }}>{{ p.name }}</option>{% endfor %}
+          <option value="__new">+ New project…</option>
+        </select>
+        <input class="input" name="new_project" id="project-new" placeholder="Project name" maxlength="60" hidden>
+      </div>
+    </div>
+
+    <div class="toolbar" style="margin-top:14px">
       <span class="field-label" style="margin:0">Length</span>
       <div class="seg-ctl" role="radiogroup" aria-label="Length">
         <input type="radio" id="l15" name="target_seconds" value="15"><label for="l15">15s</label>
@@ -101,7 +113,9 @@
 </form>
 
 <section id="library" style="margin-top:72px" class="fade fade-3">
-  <h2 class="section">Library</h2>
+  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px">
+    <h2 class="section">Recent</h2><a href="/library" class="linkish small">All projects →</a>
+  </div>
   {% set shown = jobs | rejectattr('status', 'equalto', 'uploading') | rejectattr('error', 'equalto', 'Upload rejected') | list %}
   {% if shown %}
   <div class="library">
@@ -189,6 +203,14 @@
   };
   narration.addEventListener('change', () => { if (narration.files[0] && !btn.classList.contains('done')) label.textContent = `Attached · ${narration.files[0].name}`; });
   document.querySelector('input[name=voice_sample]').addEventListener('change', e => document.getElementById('voice-name').textContent = e.target.files[0]?.name || '');
+
+  // --- project: pick one or name a new one
+  const psel = document.getElementById('project-sel'), pnew = document.getElementById('project-new');
+  psel.addEventListener('change', () => {
+    const isNew = psel.value === '__new'; pnew.hidden = !isNew;
+    if (isNew) { pnew.focus(); } else { pnew.value = ''; }
+  });
+  document.getElementById('f').addEventListener('submit', () => { if (psel.value === '__new') psel.value = ''; }, true);
 
   // --- brief grows with the text
   const brief = document.getElementById('brief');

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_assets.html" import assets, player %}
 {% set s = job.status %}
 {% set script = job.data.script %}
 {% set writing = s in ('uploading', 'new', 'scripting') %}
@@ -38,6 +39,7 @@
   <!-- Desk: title, progress, script -->
   <section class="fade fade-2">
     <p class="eyebrow">
+      <a href="/projects/{{ project.id if project else 'unsorted' }}" class="crumb">{{ project.name if project else 'Unsorted' }}</a> /
       {% if writing %}Writing{% elif s == 'review' %}Your script{% elif rendering %}Rendering{% elif s == 'done' %}Ready{% else %}Needs attention{% endif %}
     </p>
     <h1 class="title">{{ script.title if script else 'Shaping your idea…' }}</h1>
@@ -128,8 +130,31 @@
         </form>
       </details>
     {% endif %}
+
+    {% if versions or scenes %}
+    <section style="margin-top:34px">{{ assets(job, versions, scenes, scene_images, '/jobs/' ~ job.id) }}</section>
+    {% endif %}
+
+    <details class="more" style="margin-top:28px">
+      <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>Project and delete</summary>
+      <div class="inner" style="display:grid;gap:12px;max-width:420px">
+        <form method="post" action="/jobs/{{ job.id }}/move" class="inline-form">
+          <select class="input" name="project" aria-label="Project">
+            <option value="" {{ 'selected' if not job.project_id }}>Unsorted</option>
+            {% for p in projects %}<option value="{{ p.id }}" {{ 'selected' if job.project_id == p.id }}>{{ p.name }}</option>{% endfor %}
+          </select>
+          <button class="btn ghost sm">Move</button>
+        </form>
+        {% if job.status not in ('scripting', 'queued', 'rendering') %}
+        <form method="post" action="/jobs/{{ job.id }}/delete" onsubmit="return confirm('Delete this video, all its versions and scenes? This can\'t be undone.')">
+          <button class="btn ghost sm danger">Delete this video</button>
+        </form>
+        {% endif %}
+      </div>
+    </details>
   </section>
 </div>
+{{ player() }}
 {% endblock %}
 
 {% macro editor() %}

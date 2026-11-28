@@ -1,0 +1,67 @@
+{# Versions and scenes of one video: shared by the video page and the project gallery. #}
+{% macro assets(job, versions, scenes, scene_images, next_url) %}
+{% if versions %}
+<div class="assets">
+  <div class="assets-head"><span class="field-label" style="margin:0">Versions</span><span class="faint small">Every render is kept</span></div>
+  <div class="vers">
+    {% for v in versions %}
+    <div class="ver {{ 'latest' if loop.first }}">
+      <button type="button" class="ver-play" data-src="/jobs/{{ job.id }}/v/{{ v.n }}.mp4" title="Play">
+        <img src="/jobs/{{ job.id }}/v/{{ v.n }}.jpg" alt="" loading="lazy"><span>▶</span>
+      </button>
+      <div class="ver-meta"><b>v{{ v.n }}</b>{% if loop.first %} <span class="tag">latest</span>{% endif %}<small>{{ v.seconds }}s · {{ v.label }}</small></div>
+      <div class="ver-acts">
+        <a class="icon-btn" href="/jobs/{{ job.id }}/v/{{ v.n }}.mp4?download=true" title="Download v{{ v.n }}" aria-label="Download">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg></a>
+        <form method="post" action="/jobs/{{ job.id }}/v/{{ v.n }}/delete?next={{ next_url | urlencode }}" onsubmit="return confirm('Delete version {{ v.n }}?')">
+          <button class="icon-btn" title="Delete v{{ v.n }}" aria-label="Delete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></form>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+{% if scenes or scene_images %}
+<div class="assets">
+  <div class="assets-head"><span class="field-label" style="margin:0">Scenes</span><span class="faint small">Each shot on its own, no captions or music, ready to re-edit anywhere</span></div>
+  <div class="scenes">
+    {% for sc in scenes %}
+    <figure class="scene">
+      <button type="button" class="ver-play" data-src="/jobs/{{ job.id }}/scene/{{ sc.i }}.mp4" title="{{ sc.say }}">
+        <img src="/jobs/{{ job.id }}/scene/{{ sc.i }}.jpg" alt="" loading="lazy"><span>▶</span></button>
+      <figcaption>{{ '%02d' % sc.i }} · {{ 'You' if sc.visual == 'avatar' else 'Product' }} · {{ sc.seconds }}s</figcaption>
+      <div class="scene-acts">
+        <a href="/jobs/{{ job.id }}/scene/{{ sc.i }}.mp4?download=true" class="icon-btn" title="Download" aria-label="Download scene">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg></a>
+        <form method="post" action="/jobs/{{ job.id }}/scene/{{ sc.i }}/delete?next={{ next_url | urlencode }}"><button class="icon-btn" title="Delete scene" aria-label="Delete scene">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></form>
+      </div>
+    </figure>
+    {% endfor %}
+    {% for img in scene_images %}
+    <figure class="scene">
+      <a class="ver-play" href="/media/{{ job.id }}/product{{ img.k }}" target="_blank" rel="noopener"><img src="/media/{{ job.id }}/product{{ img.k }}" alt="" loading="lazy"><span>✦</span></a>
+      <figcaption>AI scene still</figcaption>
+      <div class="scene-acts"><a href="/media/{{ job.id }}/product{{ img.k }}" download class="icon-btn" title="Download" aria-label="Download still">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg></a></div>
+    </figure>
+    {% endfor %}
+  </div>
+  <a class="btn ghost sm" href="/jobs/{{ job.id }}/download.zip" style="margin-top:12px">Download video + all scenes (.zip)</a>
+</div>
+{% endif %}
+{% endmacro %}
+
+{% macro player() %}
+<dialog class="viewer" id="viewer"><video controls playsinline></video><button type="button" class="btn ghost sm" id="viewer-close">Close</button></dialog>
+<script>
+(() => {
+  const dlg = document.getElementById('viewer'), vid = dlg.querySelector('video');
+  document.querySelectorAll('.ver-play[data-src]').forEach(b => b.onclick = () => { vid.src = b.dataset.src; dlg.showModal(); vid.play(); });
+  const close = () => { vid.pause(); dlg.close(); };
+  document.getElementById('viewer-close').onclick = close;
+  dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
+  dlg.addEventListener('close', () => vid.pause());
+})();
+</script>
+{% endmacro %}

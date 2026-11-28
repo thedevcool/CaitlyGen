@@ -430,3 +430,82 @@ def test_assemble_keeps_timing(tmp_path):
         clips.append(out); lengths.append(media.duration(out))
     out = media.assemble(clips, lengths, [None, "slideleft", "fadewhite"], tmp_path / "joined.mp4")
     assert abs(media.duration(out) - sum(lengths)) < 0.1
+
+
+def test_library_projects_versions_scenes(env):
+    import io
+    import zipfile
+
+    tmp, client, worker = env
+    from caitlygen import db
+    from caitlygen.pipeline.steps import job_dir
+
+    files = [("avatar", ("me.mp4", (tmp / "me.mp4").read_bytes())),
+             ("products", ("p0.png", (tmp / "p0.png").read_bytes()))]
+    r = client.post("/jobs", files=files, data={"brief": "Shea butter ad.", "target_seconds": "15", "scenes": "true",
+                                                 "new_project": "Shea launch"}, follow_redirects=False)
+    job_id = r.headers["location"].rsplit("/", 1)[1]
+    pid = db.find_project("shea LAUNCH")["id"]
+    assert db.get_job(job_id)["project_id"] == pid
+    # Same name again reuses the project.
+    assert client.post("/projects", data={"name": "Second"}, follow_redirects=False).status_code == 303
+    second = db.find_project("Second")["id"]
+
+    job = _run_until(worker, "review", db, job_id)
+    segs = job["data"]["script"]["segments"]
+    client.post(f"/jobs/{job_id}/script", data={"script_json": json.dumps({"segments": segs}), "action": "approve"})
+    job = _run_until(worker, "done", db, job_id)
+    plan = {**job["data"]["edit"], "caption_style": "boxed"}
+    client.post(f"/jobs/{job_id}/script", data={"script_json": json.dumps({"segments": segs}),
+                                                 "edit_json": json.dumps(plan), "action": "approve"})
+    job = _run_until(worker, "done", db, job_id)
+    assert [v["n"] for v in job["data"]["versions"]] == [1, 2]
+    assert len(job["data"]["scene_clips"]) == len(segs)
+
+    # Gallery pages.
+    lib = client.get("/library")
+    assert lib.status_code == 200 and "Shea launch" in lib.text
+    page = client.get(f"/projects/{pid}")
+    assert page.status_code == 200 and "v2" in page.text and "Download all (.zip)" in page.text
+    assert "Versions" in client.get(f"/jobs/{job_id}").text
+    assert client.get(f"/?project={pid}").status_code == 200
+
+    # Downloads: a version, a scene, the video with scenes, the whole project.
+    r = client.get(f"/jobs/{job_id}/v/1.mp4?download=true")
+    assert r.status_code == 200 and "attachment" in r.headers["content-disposition"]
+    assert client.get(f"/jobs/{job_id}/scene/1.mp4?download=true").status_code == 200
+    assert client.get(f"/jobs/{job_id}/scene/1.jpg").status_code == 200
+    assert client.get(f"/jobs/{job_id}/scene/1.exe").status_code == 404
+    z = zipfile.ZipFile(io.BytesIO(client.get(f"/jobs/{job_id}/download.zip").content))
+    names = z.namelist()
+    assert sum(n.startswith("scenes/scene") for n in names) == len(segs)
+    assert any(n.startswith("scenes/ai-scene") for n in names) and any(not n.startswith("scenes/") for n in names)
+    z = zipfile.ZipFile(io.BytesIO(client.get(f"/projects/{pid}/download.zip").content))
+    assert len(z.namelist()) == 1 and z.namelist()[0].endswith(".mp4")
+
+    # Deleting: newest version -> the older one becomes the main video again.
+    v1_size = (job_dir(job_id) / "versions" / "v1.mp4").stat().st_size
+    client.post(f"/jobs/{job_id}/v/2/delete")
+    job = db.get_job(job_id)
+    assert [v["n"] for v in job["data"]["versions"]] == [1]
+    assert (job_dir(job_id) / "final.mp4").stat().st_size == v1_size
+    client.post(f"/jobs/{job_id}/scene/2/delete")
+    assert all(s["i"] != 2 for s in db.get_job(job_id)["data"]["scene_clips"])
+    # Deleting the last version sends the video back to its script.
+    client.post(f"/jobs/{job_id}/v/1/delete")
+    job = db.get_job(job_id)
+    assert job["status"] == "review" and not (job_dir(job_id) / "final.mp4").exists()
+
+    # Move between projects; delete a project but keep its videos.
+    client.post(f"/jobs/{job_id}/move", data={"project": second})
+    assert db.get_job(job_id)["project_id"] == second
+    client.post(f"/projects/{second}/delete")
+    assert db.get_project(second) is None and db.get_job(job_id)["project_id"] == ""
+    # Delete the video itself: files and row gone, spending history kept.
+    spent_before = db.total_spent()
+    client.post(f"/jobs/{job_id}/delete")
+    from caitlygen.config import settings
+    assert db.get_job(job_id) is None and not (settings.data_dir / "jobs" / job_id).exists()
+    assert db.total_spent() == spent_before
+    client.post(f"/projects/{pid}/delete", data={"with_videos": "true"})
+    assert db.get_project(pid) is None

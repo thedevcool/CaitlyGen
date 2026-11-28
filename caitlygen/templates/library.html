@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Library · CaitlyGen{% endblock %}
+{% block body %}
+<section class="hero fade">
+  <div>
+    <p class="eyebrow">Library</p>
+    <h1 class="display">Every video,<br><em>every take.</em></h1>
+    <p class="lede">Your videos grouped by project. Each one keeps every version you render and each scene as its own clip, ready to download or tidy away.</p>
+  </div>
+  <form method="post" action="/projects" class="inline-form" style="min-width:min(380px,100%)">
+    <input class="input" name="name" placeholder="New project, e.g. Shea butter launch" required maxlength="60">
+    <button class="btn">Create</button>
+  </form>
+</section>
+
+<div class="projects fade fade-2">
+  {% for pr in projects %}
+  <a class="proj" href="/projects/{{ pr.id }}">
+    <div class="proj-stack">
+      {% for jid in covers[pr.id] %}<img src="/media/{{ jid }}/poster" alt="" loading="lazy" onerror="this.style.visibility='hidden'" style="--k:{{ loop.index0 }}">{% else %}<span class="proj-empty">No videos yet</span>{% endfor %}
+    </div>
+    <div class="proj-name">{{ pr.name }}</div>
+    <div class="proj-meta">{{ pr.videos }} video{{ 's' if pr.videos != 1 }}</div>
+  </a>
+  {% endfor %}
+  {% if unsorted %}
+  <a class="proj" href="/projects/unsorted">
+    <div class="proj-stack">{% for j in unsorted[:3] %}<img src="/media/{{ j.id }}/poster" alt="" loading="lazy" onerror="this.style.visibility='hidden'" style="--k:{{ loop.index0 }}">{% endfor %}</div>
+    <div class="proj-name">Unsorted</div>
+    <div class="proj-meta">{{ unsorted | length }} video{{ 's' if unsorted | length != 1 }} not in a project</div>
+  </a>
+  {% endif %}
+</div>
+{% if not projects and not unsorted %}<div class="empty fade fade-3">Create a project, or just make a video. It will show up here.</div>{% endif %}
+{% endblock %}

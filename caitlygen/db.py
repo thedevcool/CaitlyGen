@@ -71,6 +71,9 @@ with _conn() as _c:
     _c.executescript(SCHEMA)
     if "stage" not in {r[1] for r in _c.execute("PRAGMA table_info(jobs)")}:
         _c.execute("ALTER TABLE jobs ADD COLUMN stage TEXT NOT NULL DEFAULT ''")  # live progress label
+    if "project_id" not in {r[1] for r in _c.execute("PRAGMA table_info(jobs)")}:
+        _c.execute("ALTER TABLE jobs ADD COLUMN project_id TEXT NOT NULL DEFAULT ''")  # '' = Unsorted
+    _c.execute("CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, created REAL NOT NULL, name TEXT NOT NULL)")
 
 
 def _month() -> str:
@@ -227,3 +230,54 @@ def set_kv(key: str, value: Any) -> None:
     with _lock, _conn() as c:
         c.execute("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                   (key, json.dumps(value)))
+
+
+
+# ------------------------------------------------------------------ projects
+def create_project(name: str) -> str:
+    pid = uuid.uuid4().hex[:10]
+    with _lock, _conn() as c:
+        c.execute("INSERT INTO projects (id, created, name) VALUES (?,?,?)", (pid, time.time(), name.strip()[:60] or "Untitled"))
+    return pid
+
+
+def get_project(pid: str) -> dict[str, Any] | None:
+    with _conn() as c:
+        r = c.execute("SELECT * FROM projects WHERE id=?", (pid,)).fetchone()
+    return dict(r) if r else None
+
+
+def find_project(name: str) -> dict[str, Any] | None:
+    with _conn() as c:
+        r = c.execute("SELECT * FROM projects WHERE lower(name)=lower(?)", (name.strip(),)).fetchone()
+    return dict(r) if r else None
+
+
+def list_projects() -> list[dict[str, Any]]:
+    with _conn() as c:
+        rows = c.execute("""SELECT p.*, COUNT(j.id) AS videos, MAX(j.created) AS last
+                            FROM projects p LEFT JOIN jobs j ON j.project_id = p.id
+                            GROUP BY p.id ORDER BY COALESCE(MAX(j.created), p.created) DESC""").fetchall()
+    return [dict(r) for r in rows]
+
+
+def rename_project(pid: str, name: str) -> None:
+    with _lock, _conn() as c:
+        c.execute("UPDATE projects SET name=? WHERE id=?", (name.strip()[:60] or "Untitled", pid))
+
+
+def delete_project_row(pid: str) -> None:
+    with _lock, _conn() as c:
+        c.execute("DELETE FROM projects WHERE id=?", (pid,))
+
+
+def jobs_in_project(pid: str) -> list[dict[str, Any]]:
+    with _conn() as c:
+        rows = c.execute("SELECT * FROM jobs WHERE project_id=? AND status != 'uploading' ORDER BY created DESC",
+                         (pid,)).fetchall()
+    return [_row(r) for r in rows]  # type: ignore[misc]
+
+
+def delete_job_row(job_id: str) -> None:
+    with _lock, _conn() as c:
+        c.execute("DELETE FROM jobs WHERE id=?", (job_id,))

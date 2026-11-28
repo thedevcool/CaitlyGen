@@ -235,6 +235,11 @@ def render(job: dict) -> None:
 
     data["output"] = str(final)
     data["seconds"] = round(media.duration(final), 1)
+    from .. import vault  # local import: vault depends on this module
+
+    latest = db.get_job(jid) or job  # keep versions recorded by earlier renders
+    data["versions"] = latest["data"].get("versions", data.get("versions", []))
+    vault.record_render(jid, data, final, d / "thumb.jpg", clips, segments, lengths)
     db.update_job(jid, status="done", data=data, stage="")
     spent = (db.get_job(jid) or {}).get("spent_usd", 0)
     notify.send(f"CaitlyGen: video ready · ${spent:.2f} spent · ${costs.balance():.2f} left",

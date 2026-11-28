@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% from "_assets.html" import assets, player %}
+{% block title %}{{ project.name }} · CaitlyGen{% endblock %}
+{% block body %}
+{% set real = project.id != 'unsorted' %}
+<section class="hero fade" style="align-items:flex-end">
+  <div>
+    <p class="eyebrow"><a href="/library" style="text-decoration:none">Library</a> / Project</p>
+    {% if real %}
+    <form method="post" action="/projects/{{ project.id }}/rename" class="rename">
+      <input class="title proj-title" name="name" value="{{ project.name }}" maxlength="60" aria-label="Project name" onchange="this.form.submit()">
+    </form>
+    {% else %}<h1 class="title">Unsorted</h1>{% endif %}
+    <p class="lede" style="margin-top:10px">{{ items | length }} video{{ 's' if items | length != 1 }} · ${{ '%.2f' % (items | sum(attribute='job.spent_usd')) }} spent</p>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a class="btn" href="/?project={{ project.id if real else '' }}">New video here <span class="arrow">→</span></a>
+    {% if items %}<a class="btn ghost" href="/projects/{{ project.id }}/download.zip">Download all (.zip)</a>{% endif %}
+  </div>
+</section>
+
+<div class="pvideos fade fade-2">
+  {% for it in items %}
+  {% set j = it.job %}
+  <article class="pvideo panel">
+    <a class="pv-frame" href="/jobs/{{ j.id }}">
+      <img src="/media/{{ j.id }}/poster" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+      <span class="badge {{ 'working' if j.status in ('new','scripting','queued','rendering') else j.status }}" style="position:absolute;left:10px;top:10px">{{ {'new':'writing','scripting':'writing','queued':'rendering','rendering':'rendering','review':'review','done':'ready','failed':'failed'}.get(j.status, j.status) }}</span>
+    </a>
+    <div class="pv-body">
+      <div class="pv-head">
+        <div><a href="/jobs/{{ j.id }}" class="pv-title">{{ it.title }}</a>
+          <small class="faint">{{ j.data.seconds ~ 's · ' if j.data.seconds }}${{ '%.2f' % j.spent_usd }} · {{ it.versions | length }} version{{ 's' if it.versions | length != 1 }}</small></div>
+        <div class="pv-acts">
+          {% if j.status == 'done' %}<a class="btn sm" href="/files/{{ j.id }}/final.mp4?download=true">Download</a>{% endif %}
+          <details class="menu">
+            <summary class="icon-btn" aria-label="More">⋯</summary>
+            <div class="menu-pop">
+              <form method="post" action="/jobs/{{ j.id }}/move?next=/projects/{{ project.id }}">
+                <label class="field-label" style="margin:0 0 6px">Move to</label>
+                <select class="input" name="project" onchange="this.form.submit()" style="height:38px">
+                  <option value="" {{ 'selected' if not j.project_id }}>Unsorted</option>
+                  {% for p in projects %}<option value="{{ p.id }}" {{ 'selected' if j.project_id == p.id }}>{{ p.name }}</option>{% endfor %}
+                </select>
+              </form>
+              <form method="post" action="/jobs/{{ j.id }}/delete" onsubmit="return confirm('Delete this video, all its versions and scenes? This can\'t be undone.')">
+                <button class="btn ghost sm danger" style="width:100%;margin-top:10px">Delete video</button>
+              </form>
+            </div>
+          </details>
+        </div>
+      </div>
+      {{ assets(j, it.versions, it.scenes, it.scene_images, '/projects/' ~ project.id) }}
+      {% if not it.versions and not it.scenes %}<p class="faint small" style="margin:12px 0 0">Nothing rendered yet. <a href="/jobs/{{ j.id }}">Open it</a> to finish the script.</p>{% endif %}
+    </div>
+  </article>
+  {% else %}
+  <div class="empty">No videos in this project yet.</div>
+  {% endfor %}
+</div>
+
+{% if real %}
+<details class="more" style="margin-top:40px">
+  <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>Delete this project</summary>
+  <div class="inner" style="display:flex;gap:10px;flex-wrap:wrap">
+    <form method="post" action="/projects/{{ project.id }}/delete" onsubmit="return confirm('Delete the project but keep its videos (they move to Unsorted)?')">
+      <button class="btn ghost sm">Delete project, keep videos</button></form>
+    <form method="post" action="/projects/{{ project.id }}/delete" onsubmit="return confirm('Delete the project AND every video, version and scene in it? This can\'t be undone.')">
+      <input type="hidden" name="with_videos" value="true"><button class="btn ghost sm danger">Delete project and all its videos</button></form>
+  </div>
+</details>
+{% endif %}
+{{ player() }}
+{% endblock %}
