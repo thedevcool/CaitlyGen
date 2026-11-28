@@ -207,6 +207,17 @@ The **Learning** page shows the playbook. You can:
 
 To be clear about what this is: the AI models aren't retrained. The playbook and your best scripts are memory that's given to the writer every time. That's why it works from the first edit, costs cents, and stays fully under your control.
 
+## On your phone
+
+CaitlyGen is built for the phone first:
+
+- **Install it like an app.** Open your CaitlyGen address in Safari (iPhone) or Chrome (Android) and choose **Add to Home Screen**. It then opens full screen with its own icon, with no browser bars.
+- **Bottom tabs** for Studio, Library, Images, Learning and Credit, within thumb reach.
+- **Record yourself now** on the new-video page opens the front camera, and the clip drops straight into the frame. **Record a voice note** works the same way for your brief.
+- The video page is split into **Video · Script · Edit · Director · Files** tabs, so you work on one thing at a time instead of scrolling one long page. The Save / Render bar floats above the tabs.
+- Every button is thumb-sized, timeline shots drag with a finger, and text boxes don't make the page zoom in when you tap them.
+- Laptops get the full side-by-side studio layout automatically.
+
 ## Running it on a small server (next to other apps)
 
 CaitlyGen is light: one Python process, a SQLite file and a `data/` folder. The heavy AI runs on fal.ai. Your server only does the editing with ffmpeg, about a minute of CPU per 30s video, one video at a time.

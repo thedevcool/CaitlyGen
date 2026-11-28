@@ -8,7 +8,7 @@
 {% block body %}
 <div class="studio">
   <!-- Stage: the phone preview -->
-  <aside class="stage fade">
+  <aside class="stage fade" data-tab="video">
     <div class="phone {{ 'shimmer' if writing or rendering }}">
       {% if s == 'done' %}
         <video src="/files/{{ job.id }}/final.mp4" poster="/media/{{ job.id }}/poster" controls playsinline></video>
@@ -55,13 +55,20 @@
       {% endfor %}
     </div>
 
+    {% if script and s in ('review', 'failed', 'done') %}
+    <div class="jtabs" role="tablist" aria-label="Sections">
+      {% for k, label in [('video', 'Video' if s == 'done' else 'Preview'), ('script', 'Script'), ('edit', 'Edit'), ('director', 'Director'), ('files', 'Files')] %}
+      <button type="button" role="tab" data-go="{{ k }}">{{ label }}</button>
+      {% endfor %}
+    </div>
+    {% endif %}
     {% if s == 'failed' %}<p class="note" style="margin-top:22px">{{ job.error }}</p>{% endif %}
     {% if rendering %}<p class="muted" style="margin-top:22px">You can close this tab. An email arrives when it's ready.</p>{% endif %}
     {% if writing %}<p class="muted" style="margin-top:22px">About a minute. You'll get an email when the script is ready to review.</p>{% endif %}
 
     {% if s == 'done' %}
     {% set fb = job.data.feedback or {} %}{% set m = fb.metrics or {} %}
-    <form id="feedback" method="post" action="/jobs/{{ job.id }}/feedback" class="panel" style="margin-top:30px">
+    <form id="feedback" method="post" action="/jobs/{{ job.id }}/feedback" class="panel" style="margin-top:30px" data-tab="video">
       <h2 class="section">How did it turn out?</h2>
       <div class="rate">
         <input type="radio" name="rating" id="r-up" value="1" {{ 'checked' if fb.rating == 1 }}><label for="r-up">👍 Keep this style</label>
@@ -82,7 +89,7 @@
     {% endif %}
 
     {% if script and s in ('review', 'failed', 'done') %}
-      <section class="director panel" id="director">
+      <section class="director panel" id="director" data-tab="director">
         <div class="dhead"><span class="dmark">✦</span><div><b>Director</b><small>Say what you want changed, in your own words. ~${{ '%.2f' % prices.director_per_call }} each.</small></div></div>
         <div class="dlog" id="dlog">
           {% for m in (job.data.director_log or [])[-6:] %}
@@ -101,7 +108,7 @@
       </section>
 
       {% if s == 'done' %}
-      <details class="more" style="margin-top:34px">
+      <details class="more redo" style="margin-top:34px" data-tab="script edit">
         <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>Edit the script and render again</summary>
         <div class="inner">{{ editor() }}</div>
       </details>
@@ -110,7 +117,7 @@
       {% endif %}
 
       {% if job.data.research_notes or job.data.research_error %}
-      <details class="more" style="margin-top:28px">
+      <details class="more" style="margin-top:28px" data-tab="files">
         <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>What the research found</summary>
         <div class="inner panel" style="margin-top:12px">
           {% if job.data.research_notes %}<p class="research">{{ job.data.research_notes }}</p>{% endif %}
@@ -122,7 +129,7 @@
       </details>
       {% endif %}
 
-      <details class="more" style="margin-top:28px">
+      <details class="more" style="margin-top:28px" data-tab="files">
         <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>Start over with a new idea</summary>
         <form class="inner" method="post" action="/jobs/{{ job.id }}/rewrite" style="display:grid;gap:12px">
           <textarea class="prompt input" name="brief" style="font-size:16px;min-height:110px;padding:14px;height:auto">{{ job.brief }}</textarea>
@@ -132,10 +139,10 @@
     {% endif %}
 
     {% if versions or scenes %}
-    <section style="margin-top:34px">{{ assets(job, versions, scenes, scene_images, '/jobs/' ~ job.id) }}</section>
+    <section style="margin-top:34px" data-tab="files">{{ assets(job, versions, scenes, scene_images, '/jobs/' ~ job.id) }}</section>
     {% endif %}
 
-    <details class="more" style="margin-top:28px">
+    <details class="more" style="margin-top:28px" data-tab="files">
       <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>Project and delete</summary>
       <div class="inner" style="display:grid;gap:12px;max-width:420px">
         <form method="post" action="/jobs/{{ job.id }}/move" class="inline-form">
@@ -155,15 +162,35 @@
   </section>
 </div>
 {{ player() }}
+{% if script and s in ('review', 'failed', 'done') %}
+<script>
+(() => {
+  const mq = matchMedia('(max-width: 899px)');
+  const tabs = document.querySelectorAll('.jtabs [data-go]');
+  const start = location.hash.slice(1) || sessionStorage.getItem('cg-tab-{{ job.id }}') || {{ ('video' if s == 'done' else 'script') | tojson }};
+  function show(k) {
+    if (![...tabs].some(t => t.dataset.go === k)) k = 'script';
+    document.body.classList.toggle('tabbed', mq.matches);
+    document.querySelectorAll('[data-tab]').forEach(el => el.classList.toggle('tab-on', el.dataset.tab.split(' ').includes(k)));
+    tabs.forEach(t => t.setAttribute('aria-selected', t.dataset.go === k));
+    if (mq.matches) document.querySelectorAll('details.redo').forEach(d => d.open = true);
+    try { sessionStorage.setItem('cg-tab-{{ job.id }}', k); } catch (e) {}
+  }
+  tabs.forEach(t => t.onclick = () => { show(t.dataset.go); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  mq.addEventListener('change', () => show(document.querySelector('.jtabs [aria-selected=true]')?.dataset.go || start));
+  show(start === 'edit' ? 'edit' : start);
+})();
+</script>
+{% endif %}
 {% endblock %}
 
 {% macro editor() %}
-<div class="timeline" id="timeline" aria-hidden="true"></div>
+<div data-tab="script"><div class="timeline" id="timeline" aria-hidden="true"></div>
 <div class="timeline-legend"><span>0s · drag shots to reorder</span><span id="total">—</span></div>
 <div class="lines" id="lines"></div>
-<button type="button" class="btn ghost sm add-line" id="add">+ Add a line</button>
+<button type="button" class="btn ghost sm add-line" id="add">+ Add a line</button></div>
 
-<section class="panel editp" id="edit">
+<section class="panel editp" id="edit" data-tab="edit">
   <h2 class="section">Edit</h2>
   <div class="erow"><span class="elabel">Captions</span>
     <div class="seg-ctl seg-wrap">{% for k, v in opts.caption_style.items() %}<input type="radio" name="caption_style" id="cs-{{ k }}" value="{{ k }}" {{ 'checked' if ed.caption_style == k }}><label for="cs-{{ k }}">{{ v }}</label>{% endfor %}</div>
@@ -227,7 +254,7 @@
   </div>
 </section>
 
-<form method="post" action="/jobs/{{ job.id }}/script" id="sf" class="dock">
+<form method="post" action="/jobs/{{ job.id }}/script" id="sf" class="dock" data-tab="script edit">
   <input type="hidden" name="script_json" id="sj">
   <input type="hidden" name="edit_json" id="ej">
   <span class="est" id="est">—</span>

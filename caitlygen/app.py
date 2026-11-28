@@ -106,7 +106,7 @@ def index(request: Request):
 def wallet(request: Request):
     return TEMPLATES.TemplateResponse(request, "wallet.html", {
         "remaining": costs.balance(), "credit": costs.credit(), "spent": db.total_spent(),
-        "topups": db.credit_history(), "charges": db.spend_history(), "mock": settings.mock,
+        "topups": db.credit_history(), "charges": db.spend_history(), "mock": settings.mock, "active": "wallet",
     })
 
 

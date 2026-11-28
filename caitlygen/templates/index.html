@@ -11,6 +11,7 @@
 
 <form id="f" method="post" action="/jobs" enctype="multipart/form-data" class="composer fade fade-2">
   <!-- You -->
+  <div class="you-col">
   <label class="drop portrait{{ ' has' if picked_me }}" id="you">
     {% if picked_me %}<img class="preview" src="/images/{{ picked_me }}.jpg" alt="">{% endif %}
     <input type="file" name="avatar" accept="video/*,image/*">
@@ -23,6 +24,12 @@
     </div>
     <span class="swap">Tap to change</span>
   </label>
+  <label class="btn ghost rec-now">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="4"/><path d="M4 8h3l2-3h6l2 3h3v11H4z"/></svg>
+    Record yourself now
+    <input type="file" accept="video/*" capture="user" id="rec-now" hidden>
+  </label>
+  </div>
 
   <div class="panel" style="display:grid;gap:0">
     <div>
@@ -151,6 +158,12 @@
     el.className = 'preview'; el.src = url;
     if (el.tagName === 'VIDEO') { el.muted = true; el.loop = true; el.autoplay = true; el.playsInline = true; }
     you.prepend(el); you.classList.add('has');
+  });
+  // phones: film yourself with the front camera and drop it straight into the frame
+  document.getElementById('rec-now').addEventListener('change', e => {
+    const f = e.target.files[0]; if (!f) return;
+    const dt = new DataTransfer(); dt.items.add(f); youInput.files = dt.files;
+    youInput.dispatchEvent(new Event('change'));
   });
   ['dragenter', 'dragover'].forEach(e => you.addEventListener(e, () => you.classList.add('over')));
   ['dragleave', 'drop'].forEach(e => you.addEventListener(e, () => you.classList.remove('over')));
