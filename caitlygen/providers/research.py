@@ -1,6 +1,6 @@
-"""Online research: Claude searches the web about the product before the script is written.
+"""Online research: the AI searches the web about the product before the script is written.
 
-Uses Claude's built-in web search tool (runs on Anthropic's side, billed per search),
+Uses the Anthropic API's built-in web search tool (runs on Anthropic's side, billed per search),
 so there is no extra search service or key. Research is a helper: if it fails, the
 script is still written from your brief alone.
 """

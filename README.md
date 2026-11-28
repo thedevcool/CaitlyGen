@@ -8,7 +8,7 @@ Your own small HeyGen for UGC ads. You upload yourself (a video or a photo) and 
  you upload                     CaitlyGen                                   you get
  ──────────                     ─────────                                   ───────
  video or photo of you ─┐
- product photos ────────┼─► 1. Script   Claude reads your brief + photos ─► script to edit
+ product photos ────────┼─► 1. Script   AI reads your brief + photos    ─► script to edit
  brief / voice note ────┘      (voice notes are transcribed by Whisper)       (approve when happy)
                                      │
                                2. Voice   Chatterbox clones your voice from your video
@@ -26,7 +26,7 @@ The voice, lip and transcription models are open source (Chatterbox, LatentSync,
 
 | Step | Digital twin (you upload a video) | Photo avatar (you upload a photo) |
 |---|---|---|
-| Script (Claude, with your photos) | ~$0.10 | ~$0.10 |
+| Script (AI, with your photos) | ~$0.10 | ~$0.10 |
 | Voice-note transcription (if used) | ~$0.02 | ~$0.02 |
 | Voice clone + speech, 30s | ~$0.02 | ~$0.02 |
 | Lip-sync / animation | $0.20 flat up to 40s | ~$0.20 per second on camera (~$4 for 20s) |
@@ -160,9 +160,9 @@ The Director knows all of these: "slide into line 2 with a whoosh, put an arrow 
 
 ### Research
 
-With **Research it online** on, Claude searches the web for your product before writing (up to 4 searches): what it is, key facts, why people buy it, common doubts, hook ideas and claims to avoid. It reads the brand and name off your product photos. The script uses those notes, and your brief wins if they disagree. On the script page, **What the research found** shows the notes and the sources they came from.
+With **Research it online** on, the AI searches the web for your product before writing (up to 4 searches): what it is, key facts, why people buy it, common doubts, hook ideas and claims to avoid. It reads the brand and name off your product photos. The script uses those notes, and your brief wins if they disagree. On the script page, **What the research found** shows the notes and the sources they came from.
 
-Research uses Claude's built-in web search, so there is no other search service or key. If it fails (for example, if web search isn't enabled for your Anthropic organisation, which an admin can switch on in the Anthropic Console), the script is written from your brief alone and the page says why.
+Research uses the Anthropic API's built-in web search, so there is no other search service or key. If it fails (for example, if web search isn't enabled for your Anthropic organisation, which an admin can switch on in the Anthropic Console), the script is written from your brief alone and the page says why.
 
 Research is only for facts. CaitlyGen never takes images from the web for your videos, because you don't own them.
 
@@ -239,8 +239,8 @@ caitlygen/
   music.py            music library: uploads and AI-generated tracks
   db.py               SQLite: jobs, top-ups, spend ledger
   notify.py           email over SMTP
-  providers/llm.py    script writer (Claude, structured output)
-  providers/research.py online research (Claude + web search)
+  providers/llm.py    script writer and director (Anthropic API, structured output)
+  providers/research.py online research (web search)
   providers/fal.py    Whisper, Chatterbox, LatentSync, InfiniTalk, Nano Banana, FLUX on fal.ai, + mock versions
   pipeline/images.py  image studio: presets, gallery, background generation
   pipeline/steps.py   prepare (brief -> script) and render (script -> video)

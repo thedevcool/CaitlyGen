@@ -1,4 +1,4 @@
-"""Script writer: turns a rough brief + product photos into a timed UGC script (Claude)."""
+"""Script writer: turns a rough brief + product photos into a timed UGC script."""
 from __future__ import annotations
 
 import base64
