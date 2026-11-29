@@ -134,6 +134,7 @@
   // A gentle nudge from Umi on a phone: second visit onwards, not more than every two weeks.
   function nudge() {
     const p = platform();
+    if (document.body.classList.contains('intro-open')) return setTimeout(nudge, 4000);  // after the intro
     if (installed() || p.os === 'desktop' || document.body.classList.contains('touring') || location.pathname === '/login') return;
     const visits = +(store.get('cg-visits') || 0);
     const later = +(store.get('cg-install-later') || 0), seen = +(store.get('cg-install-seen') || 0);

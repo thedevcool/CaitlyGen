@@ -780,3 +780,12 @@ def test_old_single_pot_wallet_upgrades(tmp_path):
     env = {**os.environ, "CG_DATA_DIR": str(data), "CG_MOCK": "1"}
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, check=True).stdout.split()
     assert out == ["9.8", "False", "0.1", "10.0"]  # fal: 10 - 0.20; Anthropic: spending kept, balance not set yet
+
+
+def test_feature_intro_is_on_every_page(env):
+    tmp, client, worker = env
+    page = client.get("/library").text
+    assert "/static/intro.js" in page and 'aria-haspopup="menu"' in page
+    js = (ROOT / "caitlygen" / "static" / "intro.js").read_text()
+    assert "cg-intro-seen" in js and "Watch the intro" in js and js.count('class="ix-slide"') == 1  # slides are built from data
+    assert client.get("/static/intro.js").status_code == 200

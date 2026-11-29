@@ -193,11 +193,12 @@
 
   // wait for the opening screen (if any) to finish before the tour starts
   addEventListener('load', () => (window.cgReady || Promise.resolve()).then(() => {
-    const btn = $('#cg-tour'); if (btn) btn.onclick = () => window.CaitlyTour.start();
+    const btn = $('#cg-tour'); if (btn) btn.onclick = () => (window.CaitlyIntro ? window.CaitlyIntro.menu(btn) : window.CaitlyTour.start());
     const params = new URLSearchParams(location.search);
     const saved = store.get(KEY);
     if (params.get('tour')) { history.replaceState(null, '', location.pathname); return start('main'); }
     if (saved && TOURS[saved.name]) { tourName = saved.name; i = saved.i; if (pathOK(TOURS[tourName][i])) return render(1); }
+    if (window.cgIntroWillShow) return;  // the feature intro goes first; it offers the tour at the end
     // first time: welcome tour on the Studio page, page tour the first time you open a script
     if (location.pathname === '/' && !store.get(SEEN + 'main')) return setTimeout(() => start('main'), 600);
     if ($('#lines') && !store.get(SEEN + 'job')) setTimeout(() => start('job'), 900);

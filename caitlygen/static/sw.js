@@ -1,7 +1,7 @@
 /* CaitlyGen service worker: makes the app installable, starts fast, and shows a friendly page offline.
    It never caches your videos, uploads or anything private: only the app's own look (styles, scripts, icons). */
-const VERSION = 'cg-v3';
-const SHELL = ['/offline', '/static/studio.css', '/static/tour.js', '/static/chat.js', '/static/install.js', '/static/splash.js',
+const VERSION = 'cg-v4';
+const SHELL = ['/offline', '/static/studio.css', '/static/tour.js', '/static/chat.js', '/static/install.js', '/static/splash.js', '/static/intro.js',
                '/static/icon-192.png', '/static/icon-512.png', '/manifest.webmanifest'];
 
 self.addEventListener('install', e => {

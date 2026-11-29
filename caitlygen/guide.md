@@ -8,7 +8,8 @@ CaitlyGen is a personal studio for short UGC-style video ads (TikTok, Reels, Sho
 - **Images** (/images): make presenter photos, product scenes, studio clean-ups; gallery.
 - **Learning** (/learning): the playbook CaitlyGen learned from your edits and results.
 - **Credit** (/wallet): balance, top-ups, spending history.
-- **Tour with Umi**: Umi, the little mascot, gives the guided tour. The **?** button in the top bar replays it any time. Link: [Start the tour](/?tour=1).
+- **Feature intro**: the first time the app opens, a few slides you swipe through show what CaitlyGen does (Studio, script, Edit & Director, render, Library, Images & research, learning, credit, the app). Watch it again any time: tap **?** in the top bar → **Watch the intro**, or [open the intro](/?intro=1). Its last slide offers **Start creating**, **Show me around** (the step-by-step tour) and installing the app.
+- **Tour with Umi**: Umi, the little mascot, gives a step-by-step guided tour on the page itself. Tap **?** in the top bar → **Tour with Umi** any time. Link: [Start the tour](/?tour=1).
 - **Apprentice** (/apprentice, linked from Learning): a free model (a small one on the server, or a free hosted one on OpenRouter when APPRENTICE_BACKEND=hosted, which needs no server memory and keeps to a daily free-request budget shown on the page) that learns the paid AI's text jobs (Director, learning, script drafts) and takes them over gradually (Watching → Trial → Trusted), plus a memory that reuses product research and repeated Director instructions for free. Voice, lip-sync, images and music stay with fal.ai. Saved money shows there and on the Credit page.
 
 ## Making a video, step by step
