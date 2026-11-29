@@ -9,7 +9,7 @@
   const $ = id => document.getElementById(id);
   const line = $('sp-line'), list = $('sp-checks'), bar = $('sp-bar'), go = $('sp-go');
   const started = performance.now();
-  const MIN_MS = 1500;   // long enough to enjoy Umi, short enough not to be in the way
+  const MIN_MS = 3200;   // a few full bounces: long enough to enjoy Umi, short enough not to be in the way
   const WAIT_MS = 7000;  // give up waiting for the server after this
   const wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -18,7 +18,7 @@
 
   const lines = ['Waking up the studio…', 'Warming up the video engine…', 'Opening your library…', 'Checking your credit…'];
   let li = 0;
-  const cycle = setInterval(() => { li = (li + 1) % lines.length; line.textContent = lines[li]; }, 900);
+  const cycle = setInterval(() => { li = (li + 1) % lines.length; line.textContent = lines[li]; }, 1100);
   let progress = 8;
   const creep = setInterval(() => { progress = Math.min(70, progress + 6); bar.style.width = progress + '%'; }, 250);
 
@@ -48,7 +48,7 @@
     const res = await check;
     await pageLoaded;
     const elapsed = performance.now() - started;
-    if (elapsed < MIN_MS * 0.6) await wait(MIN_MS * 0.6 - elapsed);
+    if (elapsed < 1400) await wait(1400 - elapsed);  // let Umi bounce a bit before ticking
     clearInterval(cycle);
 
     if (!res || !Array.isArray(res.checks)) {
@@ -70,7 +70,7 @@
       el.querySelector('.ic').textContent = c.level === 'ok' ? '✓' : c.level === 'warn' ? '–' : '!';
       bar.style.width = Math.round(70 + 30 * (i + 1) / res.checks.length) + '%';
       line.textContent = c.level === 'bad' ? `${c.label}: ${c.note}` : `${c.label} ${c.level === 'ok' ? 'ready' : '· ' + c.note}`;
-      await wait(110);
+      await wait(220);
     }
 
     bar.style.width = '100%';
@@ -86,7 +86,7 @@
     splash.classList.add('done');
     line.textContent = warns ? `Ready! ${warns} thing${warns > 1 ? 's' : ''} still to set up.` : 'All set!';
     const elapsed2 = performance.now() - started;
-    await wait(Math.max(warns ? 900 : 550, MIN_MS - elapsed2));
+    await wait(Math.max(warns ? 1300 : 1000, MIN_MS - elapsed2));
     reveal();
   })();
 })();
