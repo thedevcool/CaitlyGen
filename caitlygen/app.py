@@ -26,6 +26,8 @@ from .pipeline import edit, images, media
 from .providers import assistant, fal, llm
 from .pipeline.steps import job_dir
 
+log = logging.getLogger("caitlygen.app")
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 MAX_UPLOAD_MB = 300
@@ -121,6 +123,54 @@ def logout():
     resp = RedirectResponse("/login", status_code=303)
     resp.delete_cookie(AUTH_COOKIE)
     return resp
+
+
+@app.get("/api/ready")
+def ready():
+    """What the opening screen checks before it shows the app: is everything running?
+
+    Each check is 'ok', 'warn' (works, but something isn't set up) or 'bad' (a part that videos need
+    isn't running). Fast and free: no paid calls, nothing leaves the server.
+    """
+    import threading
+
+    checks = []
+
+    def add(key: str, label: str, level: str, note: str = "") -> None:
+        checks.append({"key": key, "label": label, "level": level, "note": note})
+
+    add("studio", "Studio", "ok")
+    if os.getenv("CG_NO_WORKER") == "1":
+        add("engine", "Video engine", "ok", "runs as its own process")
+    elif any(t.name == "caitlygen-worker" and t.is_alive() for t in threading.enumerate()):
+        add("engine", "Video engine", "ok")
+    else:
+        add("engine", "Video engine", "bad", "isn't running; restart CaitlyGen")
+    if shutil.which("ffmpeg"):
+        add("tools", "Editing tools", "ok")
+    else:
+        add("tools", "Editing tools", "bad", "ffmpeg is missing on the server")
+    try:
+        db.list_jobs(1)
+        writable = os.access(settings.data_dir, os.W_OK)
+        free_gb = shutil.disk_usage(settings.data_dir).free / 1e9
+        if not writable:
+            add("library", "Your library", "bad", "can't save files")
+        elif free_gb < 1:
+            add("library", "Your library", "warn", f"only {free_gb:.1f} GB disk left")
+        else:
+            add("library", "Your library", "ok")
+    except Exception as e:  # noqa: BLE001 - any storage problem is reported, not raised
+        log.warning("Readiness: storage check failed: %s", e)
+        add("library", "Your library", "bad", "can't open the database")
+    keys = settings.mock
+    add("writer", "Script writer", "ok" if keys or os.getenv("ANTHROPIC_API_KEY") else "warn",
+        "" if keys or os.getenv("ANTHROPIC_API_KEY") else "add the Anthropic key")
+    add("voice", "Voice & lips", "ok" if keys or os.getenv("FAL_KEY") else "warn",
+        "" if keys or os.getenv("FAL_KEY") else "add the fal.ai key")
+    left = costs.balance()
+    add("credit", "Credit", "ok" if left >= 0.5 else "warn", f"${left:.2f} left" if left >= 0.5 else f"only ${left:.2f} left")
+    return {"ready": not any(c["level"] == "bad" for c in checks), "checks": checks}
 
 
 @app.get("/manifest.webmanifest")

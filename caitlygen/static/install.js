@@ -166,7 +166,9 @@
     const b = document.getElementById('cg-install');
     if (b) b.onclick = open;
     refresh();
-    if (new URLSearchParams(location.search).get('install')) { history.replaceState(null, '', location.pathname); return open(); }
-    setTimeout(nudge, 2500);
+    (window.cgReady || Promise.resolve()).then(() => {  // after the opening screen
+      if (new URLSearchParams(location.search).get('install')) { history.replaceState(null, '', location.pathname); return open(); }
+      setTimeout(nudge, 2500);
+    });
   });
 })();

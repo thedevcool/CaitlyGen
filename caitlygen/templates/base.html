@@ -23,10 +23,33 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/studio.css?v=18">
+<script>
+/* Opening screen: shown once per app launch (or with ?splash=1). Decided before anything paints, so nothing flashes. */
+(function () {
+  var d = document.documentElement, show = true;
+  try { show = !sessionStorage.getItem('cg-booted') || /[?&]splash=1/.test(location.search); } catch (e) {}
+  if (!show) { window.cgReady = Promise.resolve(); return; }
+  d.classList.add('cg-splash-on');
+  window.cgReady = new Promise(function (r) { window.cgReadyDone = r; setTimeout(r, 9000); });
+})();
+</script>
+<noscript><style>#cg-splash { display: none !important; }</style></noscript>
+<link rel="stylesheet" href="/static/studio.css?v=19">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ffb38a'/%3E%3Crect x='9' y='9' width='14' height='14' rx='4' fill='%23050505'/%3E%3C/svg%3E">
 </head>
 <body>
+<div id="cg-splash" role="status" aria-live="polite" aria-label="Opening CaitlyGen">
+  <div class="sp-glow" aria-hidden="true"></div>
+  <div class="sp-stage" aria-hidden="true">
+    <div class="sp-umi"><div class="umi" id="sp-umi"><div class="umi-body"><i class="eye l"></i><i class="eye r"></i><i class="blush l"></i><i class="blush r"></i><i class="mouth"></i></div><i class="arm"></i></div></div>
+    <div class="sp-shadow"></div>
+  </div>
+  <p class="sp-brand">CaitlyGen</p>
+  <p class="sp-line" id="sp-line">Waking up the studio…</p>
+  <ul class="sp-checks" id="sp-checks"></ul>
+  <div class="sp-bar" aria-hidden="true"><i id="sp-bar"></i></div>
+  <button type="button" class="btn ghost sm" id="sp-go" hidden>Continue anyway <span class="arrow">→</span></button>
+</div>
 <header class="top">
   <a class="brand" href="/"><span class="brand-mark"></span>CaitlyGen</a>
   <nav class="nav">
@@ -55,8 +78,9 @@
   <a href="/wallet" class="{{ 'on' if active == 'wallet' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M16 12.5h2M3 10h18"/></svg><span>Credit</span></a>
 </nav>
 {% block scripts %}{% endblock %}
+<script src="/static/splash.js?v=1" defer></script>
 <script src="/static/chat.js?v=1" defer></script>
-<script src="/static/tour.js?v=5" defer></script>
-<script src="/static/install.js?v=2" defer></script>
+<script src="/static/tour.js?v=6" defer></script>
+<script src="/static/install.js?v=3" defer></script>
 </body>
 </html>

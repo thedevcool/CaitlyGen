@@ -722,3 +722,17 @@ def test_apprentice_page_shows_hosted_status(env, monkeypatch):
                                                               "backend": "hosted", "used": 5, "limit": 35})
     page = client.get("/apprentice").text
     assert "free hosted model" in page and "5 of 35 free requests used today" in page and "No RAM used" in page
+
+
+def test_opening_screen_and_readiness(env):
+    tmp, client, worker = env
+    r = client.get("/api/ready")
+    assert r.status_code == 200
+    data = r.json()
+    keys = [c["key"] for c in data["checks"]]
+    assert keys == ["studio", "engine", "tools", "library", "writer", "voice", "credit"]
+    assert all(c["level"] in ("ok", "warn", "bad") for c in data["checks"])
+    assert data["ready"] is True  # test mode: everything is set up
+    page = client.get("/").text
+    assert 'id="cg-splash"' in page and "/static/splash.js" in page and "cg-splash-on" in page
+    assert "sessionStorage.getItem('cg-booted')" in page  # once per launch, decided before paint
