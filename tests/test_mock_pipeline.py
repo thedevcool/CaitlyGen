@@ -259,7 +259,7 @@ def test_learning_loop(env):
     assert learning.load()["lessons"] == []
 
 
-def test_edit_evidence():
+def test_edit_evidence(env):
     from caitlygen import learning
 
     a = {"segments": [{"visual": "avatar", "say": "Hello there."}, {"visual": "product", "say": "Look."}]}
@@ -333,7 +333,7 @@ def test_director_edit_and_free_reexport(env):
     assert len(list((job_dir(job_id) / "cache").glob("voice_*.wav"))) == voices_before
 
 
-def test_caption_styles(tmp_path):
+def test_caption_styles(env, tmp_path):
     from caitlygen.pipeline import captions
 
     for style in ("pop", "karaoke", "clean", "boxed", "none"):
@@ -418,7 +418,7 @@ def test_capcut_effects(env):
     assert music.get(track["id"]) is None
 
 
-def test_assemble_keeps_timing(tmp_path):
+def test_assemble_keeps_timing(env, tmp_path):
     from caitlygen.pipeline import media
 
     clips, lengths = [], []
