@@ -8,6 +8,7 @@ import os
 import secrets
 import shutil
 import time
+from urllib.parse import quote
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -31,15 +32,34 @@ MAX_UPLOAD_MB = 300
 MAX_PRODUCTS = 6
 
 _basic = HTTPBasic(auto_error=False)
+AUTH_COOKIE = "cg_auth"
+AUTH_DAYS = 180
+OPEN_PATHS = ("/login", "/logout", "/manifest.webmanifest", "/sw.js", "/offline")
 
 
-def auth(creds: HTTPBasicCredentials | None = Depends(_basic)) -> None:
-    """Optional password (CG_PASSWORD). Set it before exposing CaitlyGen to the internet."""
+def _auth_token(password: str) -> str:
+    """Cookie value: an HMAC of the password, so changing CG_PASSWORD signs everyone out."""
+    import hashlib
+    import hmac
+
+    return hmac.new(password.encode(), b"caitlygen-session-v1", hashlib.sha256).hexdigest()
+
+
+def auth(request: Request, creds: HTTPBasicCredentials | None = Depends(_basic)) -> None:
+    """Optional password (CG_PASSWORD). Set it before exposing CaitlyGen to the internet.
+
+    Browsers and the home-screen app sign in once on /login and stay signed in (cookie);
+    scripts can still send the password with HTTP Basic auth.
+    """
     password = os.getenv("CG_PASSWORD")
-    if not password:
+    if not password or request.url.path in OPEN_PATHS:
         return
-    if creds is None or not secrets.compare_digest(creds.password.encode(), password.encode()):
-        raise HTTPException(401, "Password required", headers={"WWW-Authenticate": "Basic"})
+    cookie = request.cookies.get(AUTH_COOKIE, "")
+    if cookie and secrets.compare_digest(cookie, _auth_token(password)):
+        return
+    if creds is not None and secrets.compare_digest(creds.password.encode(), password.encode()):
+        return
+    raise HTTPException(401, "Please sign in.")
 
 
 @asynccontextmanager
@@ -59,11 +79,66 @@ app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")
 @app.exception_handler(StarletteHTTPException)
 async def friendly_errors(request: Request, exc: StarletteHTTPException):
     """Show errors as a page in the browser, JSON to scripts."""
+    if exc.status_code == 401 and "text/html" in request.headers.get("accept", ""):
+        nxt = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+        return RedirectResponse(f"/login?next={quote(nxt)}", status_code=303)
     if "text/html" in request.headers.get("accept", "") and exc.status_code != 401:
         return TEMPLATES.TemplateResponse(request, "error.html", {
             "message": exc.detail, "remaining": costs.balance(), "credit": costs.credit(), "mock": settings.mock,
         }, status_code=exc.status_code)
     return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=getattr(exc, "headers", None))
+
+
+# ------------------------------------------------------------------ sign-in and the installable app
+STATIC = Path(__file__).parent / "static"
+
+
+def _safe_next(nxt: str) -> str:
+    return nxt if nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt else "/"
+
+
+@app.get("/login")
+def login_page(request: Request, next: str = "/", error: str = ""):
+    if not os.getenv("CG_PASSWORD"):
+        return RedirectResponse(_safe_next(next), status_code=303)
+    return TEMPLATES.TemplateResponse(request, "login.html", {"next": _safe_next(next), "error": error})
+
+
+@app.post("/login")
+def login(request: Request, password: str = Form(""), next: str = Form("/")):
+    real = os.getenv("CG_PASSWORD") or ""
+    if not real or not secrets.compare_digest(password.encode(), real.encode()):
+        time.sleep(0.6)  # slow down guessing
+        return RedirectResponse(f"/login?error=1&next={quote(_safe_next(next))}", status_code=303)
+    resp = RedirectResponse(_safe_next(next), status_code=303)
+    https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+    resp.set_cookie(AUTH_COOKIE, _auth_token(real), max_age=AUTH_DAYS * 86400, httponly=True, samesite="lax", secure=https)
+    return resp
+
+
+@app.get("/logout")
+def logout():
+    resp = RedirectResponse("/login", status_code=303)
+    resp.delete_cookie(AUTH_COOKIE)
+    return resp
+
+
+@app.get("/manifest.webmanifest")
+def manifest():
+    return FileResponse(STATIC / "manifest.webmanifest", media_type="application/manifest+json",
+                        headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/sw.js")
+def service_worker():
+    # served from the root so it can look after every page of the app
+    return FileResponse(STATIC / "sw.js", media_type="text/javascript",
+                        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
+
+@app.get("/offline")
+def offline_page():
+    return FileResponse(STATIC / "offline.html", media_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
 def _save(upload: UploadFile, dest: Path) -> Path:

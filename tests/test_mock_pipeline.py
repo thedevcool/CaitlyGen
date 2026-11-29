@@ -620,3 +620,39 @@ def test_apprentice_takes_over_gradually(env, monkeypatch):
     lines = client.get("/apprentice/examples.jsonl").text.strip().splitlines()
     assert len(lines) >= 10 and json.loads(lines[0])["messages"][0]["role"] == "user"
     apprentice.wait_idle()
+
+
+def test_installable_app_and_sign_in(env, monkeypatch):
+    tmp, client, worker = env
+
+    # The app files: manifest (right type, shortcuts, screenshots), service worker from the root, offline page.
+    r = client.get("/manifest.webmanifest")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("application/manifest+json")
+    m = r.json()
+    assert m["display"] == "standalone" and m["start_url"].startswith("/") and len(m["shortcuts"]) == 3
+    assert any(i["purpose"] == "maskable" for i in m["icons"])
+    for shot in m["screenshots"]:
+        assert client.get(shot["src"]).status_code == 200
+    r = client.get("/sw.js")
+    assert r.status_code == 200 and r.headers.get("service-worker-allowed") == "/" and "javascript" in r.headers["content-type"]
+    assert "offline" in client.get("/offline").text.lower()
+    page = client.get("/").text
+    assert 'href="/manifest.webmanifest"' in page and 'id="cg-install"' in page and "/static/install.js" in page
+
+    # With a password: browsers get a sign-in page once, then a long-lived cookie.
+    monkeypatch.setenv("CG_PASSWORD", "s3cret")
+    r = client.get("/library", headers={"accept": "text/html"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/login?next=/library")
+    assert client.get("/api/jobs/nope", headers={"accept": "application/json"}).status_code == 401
+    for open_path in ("/login", "/manifest.webmanifest", "/sw.js", "/offline", "/static/install.js"):
+        assert client.get(open_path).status_code == 200, open_path
+    r = client.post("/login", data={"password": "wrong", "next": "/library"}, follow_redirects=False)
+    assert "error=1" in r.headers["location"]
+    r = client.post("/login", data={"password": "s3cret", "next": "//evil.example"}, follow_redirects=False)
+    assert r.headers["location"] == "/" and "cg_auth" in r.cookies
+    assert client.get("/library").status_code == 200  # cookie kept by the client
+    assert client.get("/library", auth=("any", "s3cret")).status_code == 200  # scripts can still use basic auth
+    client.get("/logout")
+    client.cookies.clear()
+    assert client.get("/library", headers={"accept": "text/html"}, follow_redirects=False).status_code == 303
+    monkeypatch.delenv("CG_PASSWORD")

@@ -41,6 +41,7 @@
       { path: '/learning', sel: ['.lessons', '.grid-2 .panel'], title: 'It learns how you sound', body: 'Every script you edit and every video you rate teaches CaitlyGen your style. Read and edit what it learned here.' },
       { path: '/wallet', sel: ['.wallet-hero'], title: 'Your credit, always in view', body: 'Pay once, no subscription. Every cost comes out of this balance, and you get an email as it goes down. Nothing runs if it can’t be covered.' },
       { path: '/wallet', sel: ['#cg-help'], title: 'Stuck? Ask the guide', body: 'This little button opens a free AI guide that knows the whole app and what is on your screen. Ask it anything.' },
+      { path: '/wallet', sel: ['#cg-install'], title: 'Keep me on your Home Screen', body: 'Tap <b>Install</b> and I’ll show you exactly how on your phone. I’ll open like a real app, full screen.' },
       { path: '/wallet', sel: ['#cg-tour'], title: 'I’m always here', body: 'Tap <b>?</b> and I’ll walk you through again. On a video page, I’ll show you around that page.' },
       { path: '/wallet', art: 'done', mood: 'cheer', title: 'You’re ready!', body: 'That’s everything. Let’s make your first video together.', cta: { label: 'Make my first video', href: '/' } },
     ],

@@ -44,8 +44,12 @@ CaitlyGen is a personal studio for short UGC-style video ads (TikTok, Reels, Sho
 ## Learning
 - After you approve an edited script or rate a video, CaitlyGen updates its playbook. New scripts use it plus your best-performing scripts. You can add your own rules (never changed by the app), edit or delete lessons, pause, or reset.
 
-## Phone
-- Add to Home Screen (Safari share menu → Add to Home Screen; Chrome menu → Install app) to use it like an app.
+## Phone (install as an app)
+- Tap **Install** in the top bar (or [open the install guide](/?install=1)) and Umi shows the right steps for the device it detects.
+- iPhone/iPad in Safari: tap Share (square with an arrow; on iPhone in the bottom bar, or tap ⋯ first), scroll, tap **Add to Home Screen**, then **Add**. In Chrome/Edge/Firefox on iOS: Share in the address bar or menu → Add to Home Screen (if it's missing, open the page in Safari).
+- Android Chrome: tap **Install CaitlyGen** in Umi's guide (one tap), or ⋮ → Add to Home screen / Install app. Samsung Internet: ≡ → Add page to → Home screen. Firefox: ⋮ → Install.
+- Computer: the install icon in the address bar (Chrome/Edge), or File → Add to Dock (Safari on Mac).
+- Once installed it opens full screen and stays signed in. If a password is set, you sign in once per device on the sign-in page.
 
 ## Troubleshooting
 - **"would cost ~$X, but only $Y credit is left"**: top up on fal.ai/Anthropic, then record it on the Credit page (or Set balance).

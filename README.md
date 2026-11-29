@@ -211,7 +211,13 @@ To be clear about what this is: the AI models aren't retrained. The playbook and
 
 CaitlyGen is built for the phone first:
 
-- **Install it like an app.** Open your CaitlyGen address in Safari (iPhone) or Chrome (Android) and choose **Add to Home Screen**. It then opens full screen with its own icon, with no browser bars.
+- **Install it like an app.** Tap **Install** in the top bar and Umi shows you how, for the device it detects:
+  - **iPhone / iPad:** Share → Add to Home Screen → Add, with animated pictures of each tap. Safari, Chrome, Edge and Firefox on iOS each get their own wording.
+  - **Android Chrome / Edge:** a one-tap **Install CaitlyGen** button that opens the phone's own install prompt. Samsung Internet and Firefox get their menu steps.
+  - **Computer:** one-tap install in Chrome or Edge; File → Add to Dock in Safari on a Mac.
+  - From your second visit, Umi offers this once every two weeks until you install. It's also a step in the tour, and the Guide can link to it (`/?install=1`). Once installed, the button and nudges disappear.
+  - Under the hood: a web app manifest (icons, shortcuts for New video / Library / Images, preview screenshots), and a service worker that starts the app fast and shows a friendly page when you're offline. It never stores your videos or uploads.
+- **Sign in once.** With `CG_PASSWORD` set, you get a CaitlyGen sign-in page instead of the browser's password popup, and stay signed in on that device for 6 months (sign out at `/logout`). Changing `CG_PASSWORD` signs everyone out. Scripts can still use HTTP Basic auth.
 - **Bottom tabs** for Studio, Library, Images, Learning and Credit, within thumb reach.
 - **Record yourself now** on the new-video page opens the front camera, and the clip drops straight into the frame. **Record a voice note** works the same way for your brief.
 - The video page is split into **Video · Script · Edit · Director · Files** tabs, so you work on one thing at a time instead of scrolling one long page. The Save / Render bar floats above the tabs.
