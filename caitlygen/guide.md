@@ -59,6 +59,8 @@ CaitlyGen is a personal studio for short UGC-style video ads (TikTok, Reels, Sho
 
 ## Troubleshooting
 - **Opening screen**: when the app opens, Umi bounces while CaitlyGen checks the studio, video engine, editing tools, library, script writer, voice and credit, then fades into the app. It shows once per launch (add ?splash=1 to any page to see it again). A ✓ means ready, – means something still to set up (like a missing key), and ! means a part isn't running; then Umi looks worried, says what's wrong, and offers Continue anyway. Ask the person who installed CaitlyGen to restart it if the video engine or editing tools show !.
+- **Guide chat says OpenRouter refused the key**: make a new free key at openrouter.ai/keys, put it in ASSISTANT_API_KEY in the server's .env, restart.
+- **Guide chat mentions privacy settings**: on openrouter.ai, Settings → Privacy, allow free models, then ask again.
 - **"would cost ~$X, but only $Y of fal.ai (or Anthropic) credit is left"**: top up on that provider, then record it on that pot on the Credit page (or Set it to the dashboard's amount).
 - **Research was skipped**: web search may be disabled for the Anthropic organisation; an admin can enable it in the Anthropic Console. The script is still written from the brief.
 - **A render failed with a model/field error**: the job page shows the provider's message; it usually means a provider changed its inputs — the person who installed CaitlyGen can fix one line in providers/fal.py. Try again after.

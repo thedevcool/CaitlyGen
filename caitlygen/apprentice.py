@@ -366,7 +366,9 @@ def _ask_hosted(system: str, user: str, schema: type[BaseModel]) -> BaseModel | 
         headers["X-Title"] = "CaitlyGen apprentice"
     system = (f"{system}\n\nReply with ONLY one JSON object (no markdown, no explanations) that matches this JSON Schema:\n"
               f"{json.dumps(schema.model_json_schema())}")
-    for model in HOSTED_MODELS:
+    from .providers import assistant
+    fallback = [m for m in assistant.free_models() if m not in HOSTED_MODELS][:2]  # when listed ones are retired
+    for model in HOSTED_MODELS + fallback:
         if hosted_used_today() >= DAILY_LIMIT:
             return None
         _count_hosted_request()

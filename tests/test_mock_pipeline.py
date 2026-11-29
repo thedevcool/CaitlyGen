@@ -931,3 +931,45 @@ def test_umi_ai_mcp_end_to_end(env, monkeypatch):
     assert new and new in page and _mcp(client, T, "tools/list").status_code == 401
     assert _mcp(client, new, "tools/list").status_code == 200
     db.set_kv("mcp_token", None)
+
+
+def test_guide_chat_survives_retired_free_models(env, monkeypatch):
+    import dataclasses
+
+    import httpx
+
+    from caitlygen.providers import assistant
+
+    monkeypatch.setattr(assistant, "settings", dataclasses.replace(assistant.settings, mock=False))
+    monkeypatch.setattr(assistant, "API_KEY", "sk-or-test")
+    monkeypatch.setattr(assistant, "MODELS", ["old/model-a:free", "old/model-b:free"])
+    assistant._working.clear()
+
+    def err(code, text):
+        req = httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions")
+        return httpx.HTTPStatusError(f"{code}: {text}", request=req, response=httpx.Response(code, request=req))
+
+    tried = []
+
+    def fake_events(model, messages):
+        tried.append(model)
+        if model.startswith("old/"):
+            raise err(404, "No endpoints found for " + model)
+        yield "text", "Hello from the new model"
+
+    monkeypatch.setattr(assistant, "_events", fake_events)
+    monkeypatch.setattr(assistant, "free_models", lambda *a, **k: ["new/free-model:free"])
+    out = list(assistant.chat([{"role": "user", "content": "Hi"}], "Page: /"))
+    assert ("text", "Hello from the new model") in out and tried == ["old/model-a:free", "old/model-b:free", "new/free-model:free"]
+    tried.clear()
+    list(assistant.chat([{"role": "user", "content": "Hi again"}], "Page: /"))
+    assert tried[0] == "new/free-model:free"  # the one that worked is tried first next time
+
+    # failures say what to fix
+    assistant._working.clear()
+    monkeypatch.setattr(assistant, "_events", lambda m, msgs: (_ for _ in ()).throw(err(401, "No auth credentials found")))
+    msg = [d for k, d in assistant.chat([{"role": "user", "content": "Hi"}], "") if k == "error"][0]
+    assert "refused the guide's key" in msg
+    monkeypatch.setattr(assistant, "_events", lambda m, msgs: (_ for _ in ()).throw(err(404, "No endpoints found matching your data policy")))
+    msg = [d for k, d in assistant.chat([{"role": "user", "content": "Hi"}], "") if k == "error"][0]
+    assert "Privacy" in msg

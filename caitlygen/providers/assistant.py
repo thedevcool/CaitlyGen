@@ -38,6 +38,51 @@ THE APP GUIDE:
 {guide}"""
 
 
+_free = {"at": 0.0, "ids": []}
+_working: dict[str, str] = {}  # the last free model that answered, tried first next time
+
+
+def free_models(prefer: tuple[str, ...] = ("deepseek",), limit: int = 4) -> list[str]:
+    """Free chat models OpenRouter offers right now (cached 6 h). Free model names change often;
+    this keeps the guide and the apprentice working when a listed one is retired."""
+    if "openrouter.ai" not in BASE_URL or settings.mock:
+        return []
+    if _free["ids"] and time.time() - _free["at"] < 6 * 3600:
+        return _free["ids"][:limit]
+    try:
+        r = httpx.get(f"{BASE_URL}/models", timeout=10)
+        rows = r.json().get("data", []) if r.status_code == 200 else []
+    except (httpx.HTTPError, ValueError):
+        return _free["ids"][:limit]
+    def free(m: dict) -> bool:
+        pr = m.get("pricing") or {}
+        try:
+            return float(pr.get("prompt", 1)) == 0 and float(pr.get("completion", 1)) == 0
+        except (TypeError, ValueError):
+            return False
+    picks = [m for m in rows if free(m) and "text" in ((m.get("architecture") or {}).get("output_modalities") or ["text"])
+             and (m.get("context_length") or 0) >= 16000]
+    picks.sort(key=lambda m: (not any(w in m["id"] for w in prefer), -(m.get("context_length") or 0)))
+    _free.update(at=time.time(), ids=[m["id"] for m in picks][:12])
+    return _free["ids"][:limit]
+
+
+def problem(statuses: list[int], text: str) -> str:
+    """A plain-English reason for a failed call to the free model, with the fix."""
+    low = text.lower()
+    if any(s in (401, 403) for s in statuses) and "data policy" not in low:
+        return ("OpenRouter refused the guide's key. Make a new free key at openrouter.ai/keys, put it in "
+                "ASSISTANT_API_KEY in the server's .env, then restart CaitlyGen.")
+    if "data policy" in low or "privacy" in low:
+        return ("OpenRouter's privacy settings block the free models. On openrouter.ai, open Settings → Privacy "
+                "and allow free models (they may use prompts for training), then ask again.")
+    if 402 in statuses:
+        return "OpenRouter turned the request down for billing reasons (402). Check your OpenRouter account."
+    if 429 in statuses:
+        return "The free model is busy or today's free limit is used up. Try again in a little while."
+    return "The guide couldn't reach its model just now. Try again in a moment."
+
+
 def configured() -> bool:
     return settings.mock or bool(API_KEY) or "localhost" in BASE_URL or "127.0.0.1" in BASE_URL
 
@@ -120,24 +165,38 @@ def chat(history: list[dict], page_context: str) -> Iterator[tuple[str, str]]:
         return
     messages = [{"role": "system", "content": SYSTEM.format(guide=GUIDE)},
                 {"role": "system", "content": f"CURRENT PAGE:\n{page_context}"}, *history]
-    last_error = ""
-    for model in MODELS:  # free endpoints rate-limit; fall through to the next model before any output
+    errors: list[str] = []
+    statuses: list[int] = []
+    tried: list[str] = []
+    candidates = ([_working["chat"]] if _working.get("chat") else []) + MODELS
+    discovered = False
+    while True:
+        model = next((m for m in candidates if m not in tried), None)
+        if model is None:
+            # the listed models failed (often: retired). Ask OpenRouter which free ones exist now, once.
+            if discovered or any(s in (401, 402, 403) for s in statuses) or "data policy" in " ".join(errors).lower():
+                break
+            discovered = True
+            candidates += [m for m in free_models() if m not in candidates][:3]
+            continue
+        tried.append(model)
         started = False
         try:
-            for kind, chunk in _events(model, messages):
+            for kind, chunk in _events(model, messages):  # free endpoints rate-limit: fall through before any output
                 if not started:
                     yield "model", model.split("/")[-1].replace(":free", "")
                     started = True
                 yield kind, chunk
             if started:
+                _working["chat"] = model
                 return
         except httpx.HTTPError as e:
-            last_error = str(e)
-            log.warning("Assistant model %s failed: %s", model, last_error[:200])
+            errors.append(str(e))
+            code = getattr(getattr(e, "response", None), "status_code", None)
+            if code:
+                statuses.append(int(code))
+            log.warning("Assistant model %s failed: %s", model, str(e)[:300])
             if started:
                 yield "error", "The answer was cut off. Please ask again."
                 return
-    if "429" in last_error:
-        yield "error", "The free model is busy or today's free limit is used up. Try again in a little while."
-    else:
-        yield "error", "The guide couldn't reach its model just now. Try again in a moment."
+    yield "error", problem(statuses, " ".join(errors))
