@@ -23,7 +23,7 @@
 
   const TOURS = {
     main: [
-      { path: '/', art: 'hello', title: 'Welcome to CaitlyGen', body: "Your own studio for short video ads. In two minutes you'll know everything. You can replay this tour any time from the <b>?</b> button." },
+      { path: '/', art: 'hello', mood: 'wave', title: 'Hi, I’m Umi!', body: "Welcome to CaitlyGen, your own studio for short video ads. I’ll show you around: two minutes and you’ll know everything. Call me back any time with the <b>?</b> button." },
       { path: '/', sel: ['#you'], title: 'Start with you', body: 'Add a 10–60 second video of yourself talking to the camera, or a photo. A video looks most real and costs least.' },
       { path: '/', sel: ['.rec-now'], title: 'Or film it right now', body: 'On your phone this opens the front camera, and the clip drops straight into the frame.' },
       { path: '/', sel: ['#thumbs'], title: 'Your products', body: 'Add up to 6 product photos. They become the cutaways while you keep talking. You can also pick them from your Images gallery.' },
@@ -41,11 +41,11 @@
       { path: '/learning', sel: ['.lessons', '.grid-2 .panel'], title: 'It learns how you sound', body: 'Every script you edit and every video you rate teaches CaitlyGen your style. Read and edit what it learned here.' },
       { path: '/wallet', sel: ['.wallet-hero'], title: 'Your credit, always in view', body: 'Pay once, no subscription. Every cost comes out of this balance, and you get an email as it goes down. Nothing runs if it can’t be covered.' },
       { path: '/wallet', sel: ['#cg-help'], title: 'Stuck? Ask the guide', body: 'This little button opens a free AI guide that knows the whole app and what is on your screen. Ask it anything.' },
-      { path: '/wallet', sel: ['#cg-tour'], title: 'Replay any time', body: 'Tap <b>?</b> to run this tour again. On a video page it walks you through that page.' },
-      { path: '/wallet', art: 'done', title: 'You’re ready', body: 'That’s everything. Let’s make your first video.', cta: { label: 'Make my first video', href: '/' } },
+      { path: '/wallet', sel: ['#cg-tour'], title: 'I’m always here', body: 'Tap <b>?</b> and I’ll walk you through again. On a video page, I’ll show you around that page.' },
+      { path: '/wallet', art: 'done', mood: 'cheer', title: 'You’re ready!', body: 'That’s everything. Let’s make your first video together.', cta: { label: 'Make my first video', href: '/' } },
     ],
     job: [
-      { sel: ['.jtabs', '.steps'], title: 'Your video page', body: 'Everything for this video lives here. On phones, use these tabs to move between the video, script, edit, director and files.' },
+      { sel: ['.jtabs', '.steps'], mood: 'wave', title: 'Umi here, your script is in!', body: 'Everything for this video lives on this page. On phones, these tabs move between the video, script, edit, director and files.' },
       { tab: 'script', sel: ['#timeline'], title: 'The timeline', body: 'Each block is a shot. Drag blocks to reorder. ♪ marks a sound effect, ★ a sticker, and a warm edge a transition.' },
       { tab: 'script', sel: ['#lines .line'], title: 'Edit a line', body: 'Tap the words to rewrite them. Pick <b>You</b> or a product photo for what’s on screen while you say it.' },
       { tab: 'script', sel: ['#lines .fxrow'], title: 'Effects per line', body: 'Transition in, a hold after the line, a sticker and a sound effect. You hear a preview when you pick a sound.' },
@@ -57,6 +57,11 @@
     ],
   };
 
+  // Umi, the tour guide: a small round friend who bobs, blinks and waves.
+  function umi(mood = '') {
+    return `<div class="umi-row"><div class="umi ${mood}" aria-hidden="true"><div class="umi-body"><i class="eye l"></i><i class="eye r"></i>
+      <i class="blush l"></i><i class="blush r"></i><i class="mouth"></i></div><i class="arm"></i></div><span class="umi-name">Umi</span></div>`;
+  }
   const $ = (s, r = document) => r.querySelector(s);
   const visible = el => { if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
   const find = step => (step.sel || []).map(s => { try { return $(s); } catch (e) { return null; } }).find(visible) || null;
@@ -141,6 +146,7 @@
     const n = steps.length;
     card.classList.remove('in'); void card.offsetWidth;
     card.innerHTML = `
+      ${umi(st.mood)}
       ${st.art ? ART[st.art] : ''}
       <div class="tour-progress"><i style="width:${((i + 1) / n) * 100}%"></i></div>
       <p class="tour-step">${i + 1} of ${n}</p>

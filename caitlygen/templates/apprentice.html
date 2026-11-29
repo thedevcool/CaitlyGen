@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Apprentice · CaitlyGen{% endblock %}
+{% block body %}
+{% set stage_name = {'watching': 'Watching', 'trial': 'Trial', 'trusted': 'Trusted'} %}
+<section class="hero fade">
+  <div>
+    <p class="eyebrow"><a href="/learning" class="crumb">Learning</a> / Apprentice</p>
+    <h1 class="display">It learns the job,<br><em>then does it for free.</em></h1>
+    <p class="lede">A small model on your own server watches the paid AI, practises the same tasks, and takes them over one at a time as it proves itself. The paid AI keeps checking its work, less and less as it earns trust.</p>
+  </div>
+  <div class="learn-stats">
+    <div><b>${{ '%.2f' % saved }}</b><span>saved so far</span></div>
+    <div><b>{{ examples }}</b><span>lessons from the paid AI</span></div>
+  </div>
+</section>
+
+<div class="panel fade fade-2 app-status {{ 'ok' if status.ok else 'rest' }}">
+  <span class="dot"></span>
+  <div><b>{{ 'Apprentice is ready' if status.ok else 'Running on memory only' }}</b>
+    <small>{{ status.reason }} Model: {{ status.model }} · {{ status.free_mb }} MB RAM free now.</small></div>
+  <details class="more"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>Set up the small model</summary>
+    <div class="inner muted small" style="line-height:1.7">
+      Memory (reusing research and repeated Director instructions) works with no setup and no RAM. To let the apprentice learn the rest, install Ollama on the server and download a small model:
+      <pre class="code">curl -fsSL https://ollama.com/install.sh | sh
+ollama pull {{ recommended }}</pre>
+      Suggested for this server's memory: <b>{{ recommended }}</b>. Set <code>APPRENTICE_MODEL={{ recommended }}</code> in <code>.env</code> if it differs from {{ model }}, then restart CaitlyGen.
+      It only runs when at least {{ min_free }} MB is free and unloads after about 90 seconds, so other apps on the server get their memory back.
+    </div>
+  </details>
+</div>
+
+<div class="skills fade fade-3">
+  {% for sk in skills %}
+  {% set stg = sk.stage if sk.enabled else 'off' %}
+  <article class="panel skill {{ stg }}">
+    <header>
+      <div><h2>{{ sk.label }}</h2><small class="faint">{{ sk.what }}</small></div>
+      <span class="stage-pill {{ stg }}">{{ 'Paused' if not sk.enabled else ('Memory' if sk.memory_only else stage_name[sk.stage]) }}</span>
+    </header>
+    {% if not sk.memory_only %}
+    <div class="ladder" aria-label="Progress">
+      {% for st in ['watching', 'trial', 'trusted'] %}
+      <div class="rung {{ 'done' if loop.index0 < ['watching','trial','trusted'].index(sk.stage) else '' }} {{ 'now' if st == sk.stage }}">
+        <i></i><span>{{ stage_name[st] }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="meter">
+      <span class="faint small">{{ 'Agreement with the paid AI' if sk.key != 'script' else 'Agreement in practice' }}</span>
+      <div class="bar-track"><i style="width:{{ ((sk.agreement or 0) * 100) | round | int }}%"></i>
+        {% if sk.trial %}<em style="left:{{ (sk.trial * 100) | int }}%" title="Trial at {{ (sk.trial * 100) | int }}%"></em>{% endif %}
+        {% if sk.trusted %}<em style="left:{{ (sk.trusted * 100) | int }}%" title="Trusted at {{ (sk.trusted * 100) | int }}%"></em>{% endif %}
+      </div>
+      <span class="small">{{ ((sk.agreement or 0) * 100) | round | int }}% <span class="faint">· {{ sk.samples }} practice round{{ 's' if sk.samples != 1 }}</span></span>
+    </div>
+    {% if sk.key == 'script' and (sk.edits_student or sk.edits_teacher) %}
+    <p class="faint small" style="margin:8px 0 0">You change its drafts by {{ ((sk.edits_student | sum / (sk.edits_student | length or 1)) * 100) | round | int }}% on average,
+      vs {{ ((sk.edits_teacher | sum / (sk.edits_teacher | length or 1)) * 100) | round | int }}% for the paid AI's.</p>
+    {% endif %}
+    {% endif %}
+    <div class="skill-foot">
+      <span class="small">Handled <b>{{ sk.handled }}</b> · saved <b>${{ '%.2f' % sk.saved }}</b> <span class="faint">(~${{ '%.2f' % sk.price }} each)</span></span>
+      <span style="display:flex;gap:6px">
+        <form method="post" action="/apprentice/{{ sk.key }}"><input type="hidden" name="action" value="{{ 'off' if sk.enabled else 'on' }}">
+          <button class="btn ghost sm">{{ 'Pause' if sk.enabled else 'Resume' }}</button></form>
+        {% if not sk.memory_only %}
+        <form method="post" action="/apprentice/{{ sk.key }}" onsubmit="return confirm('Start this skill over from Watching?')"><input type="hidden" name="action" value="reset">
+          <button class="btn ghost sm">Reset</button></form>
+        {% endif %}
+      </span>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+
+<div class="grid-2" style="margin-top:20px">
+  <div class="panel">
+    <h2 class="section">Progress</h2>
+    {% if events %}<div class="rows">{% for e in events %}<div class="row-item" style="display:grid;gap:2px"><span>{{ e.text }}</span><span class="faint small">{{ e.skill | capitalize }}</span></div>{% endfor %}</div>
+    {% else %}<p class="faint" style="margin:0">Nothing yet. It starts watching from your next video.</p>{% endif %}
+  </div>
+  <div class="panel">
+    <h2 class="section">How it graduates</h2>
+    <ol class="muted small" style="line-height:1.7;margin:0;padding-left:18px">
+      <li><b>Watching</b>: the paid AI does the work; the apprentice tries the same thing for free and is scored.</li>
+      <li><b>Trial</b>: after 8 good rounds it answers half the requests; the paid AI double-checks half of those and its answer is used if they disagree.</li>
+      <li><b>Trusted</b>: after 10 more good rounds it answers everything; the paid AI spot-checks about 1 in 7. If quality drops, it steps back down.</li>
+    </ol>
+    <p class="faint small" style="margin:12px 0 0">Scripts graduate on your judgement: once its drafts need about as little editing from you as the paid AI's. Voice, lip-sync, images and music need big GPU models, so they stay with fal.ai.</p>
+    <a class="btn ghost sm" href="/apprentice/examples.jsonl" style="margin-top:14px">Download its training examples (.jsonl)</a>
+  </div>
+</div>
+{% endblock %}

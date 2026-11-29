@@ -184,9 +184,9 @@ def _learn(job_id: str, kind: str, evidence: str = "") -> None:
     learned = [l for l in pb["lessons"] if l["source"] != "you"]
     mine = [l for l in pb["lessons"] if l["source"] == "you"]
     try:
-        costs.check(settings.prices.learn_per_call, "Learning from this video")
-        result = llm.learn(learned, [l["text"] for l in mine], evidence, MAX_LESSONS - len(mine))
-        costs.charge(job_id, "learn", settings.prices.learn_per_call)
+        from . import apprentice  # local import: apprentice uses this module's neighbours
+
+        result, _by = apprentice.learn(job_id, learned, [l["text"] for l in mine], evidence, MAX_LESSONS - len(mine))
     except Exception as e:
         log.warning("Learning from %s (%s) skipped: %s", job_id, kind, e)
         return

@@ -911,3 +911,61 @@ body.touring #cg-help { pointer-events: none; }
 #cg-chat[hidden] { display: none !important; }
 .tour-card.sheet.sheet-top { top: auto; }
 .tour-card.sheet-top { bottom: auto !important; }
+
+/* ---------- Umi, the tour mascot ---------- */
+.umi-row { display: flex; align-items: center; gap: 10px; margin: -2px 0 12px; }
+.umi-name { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--glow); }
+.umi { position: relative; width: 44px; height: 44px; animation: umi-bob 2.6s ease-in-out infinite; }
+.tour-card.in .umi { animation: umi-hop .55s var(--ease), umi-bob 2.6s ease-in-out .55s infinite; }
+.umi-body { position: absolute; inset: 0; border-radius: 48% 52% 46% 54% / 55% 52% 48% 45%;
+  background: radial-gradient(circle at 34% 28%, #fff4ec 0 12%, transparent 13%), linear-gradient(160deg, #ffd2b8, #ff9a6b 60%, #ff6a3d);
+  box-shadow: inset -4px -6px 10px rgba(180, 60, 20, .35), 0 6px 18px rgba(255, 120, 70, .35); }
+.umi .eye { position: absolute; top: 40%; width: 5px; height: 7px; border-radius: 50%; background: #2a1408; animation: umi-blink 4.2s infinite; }
+.umi .eye.l { left: 31%; } .umi .eye.r { right: 31%; }
+.umi .blush { position: absolute; top: 58%; width: 7px; height: 4px; border-radius: 50%; background: rgba(255, 80, 80, .45); }
+.umi .blush.l { left: 17%; } .umi .blush.r { right: 17%; }
+.umi .mouth { position: absolute; left: 50%; top: 59%; width: 9px; height: 5px; margin-left: -4.5px; border-bottom: 2px solid #2a1408; border-radius: 0 0 8px 8px; }
+.umi .arm { position: absolute; right: -6px; top: 46%; width: 12px; height: 7px; border-radius: 6px; background: #ff8f5c; transform-origin: left center; opacity: 0; }
+.umi.wave .arm { opacity: 1; animation: umi-wave .9s ease-in-out 3; }
+.umi.cheer .mouth { height: 7px; border: 0; background: #2a1408; border-radius: 0 0 8px 8px; }
+.umi.cheer { animation: umi-hop .55s var(--ease) 3, umi-bob 2.6s ease-in-out 1.65s infinite; }
+@keyframes umi-bob { 50% { transform: translateY(-3px) rotate(-2deg); } }
+@keyframes umi-hop { 0% { transform: translateY(6px) scale(.9, 1.08); } 45% { transform: translateY(-7px) scale(1.04, .96); } 100% { transform: none; } }
+@keyframes umi-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+@keyframes umi-wave { 0%, 100% { transform: rotate(-10deg); } 50% { transform: rotate(-55deg); } }
+.tour-btn { position: relative; }
+
+/* ---------- apprentice ---------- */
+.appr-link { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 18px; text-decoration: none;
+  border: 1px solid rgba(255, 179, 138, .25); background: linear-gradient(180deg, rgba(255, 179, 138, .07), transparent); transition: border-color .2s, transform .2s var(--ease); }
+.appr-link:hover { border-color: rgba(255, 179, 138, .5); transform: translateY(-2px); }
+.appr-link span:nth-child(2) { display: grid; } .appr-link small { color: var(--muted); font-size: 12px; }
+.app-status { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-items: start; }
+.app-status .dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 6px; background: var(--glow); }
+.app-status.ok .dot { background: var(--ok); box-shadow: 0 0 12px var(--ok); }
+.app-status > div { display: grid; } .app-status small { color: var(--muted); }
+.app-status details { grid-column: 1 / -1; }
+pre.code { background: #0a0a0a; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; overflow-x: auto; color: var(--ink-2); font-size: 13px; }
+.skills { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px; margin-top: 20px; }
+.skill header { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.skill h2 { font-size: 18px; font-weight: 600; margin: 0 0 2px; }
+.stage-pill { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; padding: 5px 10px; border-radius: 999px;
+  border: 1px solid var(--line-2); color: var(--muted); white-space: nowrap; }
+.stage-pill.trial { color: var(--glow); border-color: rgba(255, 179, 138, .4); }
+.stage-pill.trusted { color: var(--ok); border-color: rgba(143, 227, 176, .4); }
+.ladder { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 18px 0 14px; }
+.rung { display: grid; gap: 6px; } .rung i { height: 4px; border-radius: 4px; background: var(--surface-3); }
+.rung span { font-size: 11px; color: var(--faint); }
+.rung.done i { background: var(--ink); } .rung.now i { background: linear-gradient(90deg, #fff, var(--glow)); }
+.rung.now span, .rung.done span { color: var(--ink-2); }
+.meter { display: grid; gap: 6px; }
+.bar-track { position: relative; height: 8px; border-radius: 6px; background: var(--surface-3); }
+.bar-track i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #6b6b6b, var(--glow)); transition: width .8s var(--ease); }
+.skill.trusted .bar-track i { background: linear-gradient(90deg, #6b6b6b, var(--ok)); }
+.bar-track em { position: absolute; top: -3px; width: 2px; height: 14px; background: rgba(255, 255, 255, .35); border-radius: 2px; }
+.skill-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.skill-foot form { margin: 0; }
+.skill.off { opacity: .6; }
+.dlog .by { display: inline-block; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--ok);
+  border: 1px solid rgba(143, 227, 176, .35); border-radius: 999px; padding: 1px 7px; margin-left: 4px; vertical-align: 1px; }
+@media (max-width: 600px) { .skills { grid-template-columns: 1fr; } }

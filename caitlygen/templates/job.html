@@ -44,6 +44,8 @@
     </p>
     <h1 class="title">{{ script.title if script else 'Shaping your idea…' }}</h1>
     {% if script and script.angle %}<p class="angle">{{ script.angle }}</p>{% endif %}
+    {% if job.data.draft_by == 'apprentice' %}<a class="learned-chip" href="/apprentice"><b>✦</b> Drafted by your apprentice · free</a>{% endif %}
+    {% if job.data.research_by == 'memory' %}<a class="learned-chip" href="/apprentice"><b>✦</b> Research reused from memory · free</a>{% endif %}
     {% if job.data.lessons_used %}<a class="learned-chip" href="/learning"><b>✦</b> Written with {{ job.data.lessons_used }} thing{{ 's' if job.data.lessons_used != 1 }} CaitlyGen learned from you</a>{% endif %}
 
     {% set order = ['script', 'voice', 'avatar', 'edit', 'done'] %}
@@ -93,7 +95,7 @@
         <div class="dhead"><span class="dmark">✦</span><div><b>Director</b><small>Say what you want changed, in your own words. ~${{ '%.2f' % prices.director_per_call }} each.</small></div></div>
         <div class="dlog" id="dlog">
           {% for m in (job.data.director_log or [])[-6:] %}
-          <p class="you">{{ m.you }}</p><p class="dir">{{ m.director }}</p>
+          <p class="you">{{ m.you }}</p><p class="dir">{{ m.director }}{% if m.by and m.by != 'teacher' %} <span class="by">{{ 'Apprentice' if m.by == 'apprentice' else 'Memory' }} · free</span>{% endif %}</p>
           {% endfor %}
         </div>
         <form id="df" class="dform">
@@ -309,6 +311,7 @@
       thinking.classList.remove('thinking');
       if (!r.ok) { thinking.textContent = j.detail || 'Something went wrong.'; thinking.classList.add('err'); delete df.dataset.busy; return; }
       thinking.textContent = j.reply + (j.render ? ' Rendering now.' : '');
+      if (j.by && j.by !== 'teacher') { const b = document.createElement('span'); b.className = 'by'; b.textContent = (j.by === 'apprentice' ? 'Apprentice' : 'Memory') + ' · free'; thinking.append(' ', b); }
       setTimeout(() => location.reload(), j.render ? 700 : 1100);
     } catch (e) { thinking.textContent = 'Could not reach the director.'; thinking.classList.add('err'); delete df.dataset.busy; }
   }

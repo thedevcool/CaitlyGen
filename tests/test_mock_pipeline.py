@@ -538,3 +538,85 @@ def test_guide_chat_and_tour_assets(env):
         assert client.get(path).status_code == 200, path
     page = client.get("/library").text
     assert 'id="cg-tour"' in page and "/static/tour.js" in page and "/static/chat.js" in page
+
+
+def test_apprentice_takes_over_gradually(env, monkeypatch):
+    tmp, client, worker = env
+    from caitlygen import apprentice, db
+
+    job = next((j for j in db.list_jobs(50) if j["data"].get("script")), None)
+    if job is None:  # running on its own: make a video to work with
+        r = client.post("/jobs", files=[("avatar", ("me.mp4", (tmp / "me.mp4").read_bytes()))],
+                        data={"brief": "Shea butter ad.", "target_seconds": "15"}, follow_redirects=False)
+        job = _run_until(worker, "review", db, r.headers["location"].rsplit("/", 1)[1])
+    segs = [dict(s) for s in job["data"]["script"]["segments"]]
+    plan = {"caption_style": "pop", "caption_position": "lower", "punch_ins": True, "flash_cuts": False,
+            "progress_bar": True, "look": "natural", "pace": "normal", "hook_title": "", "cta_text": "",
+            "music_volume": 0.18, "background": "original", "backdrop": "blur"}
+    for k in apprentice.SKILLS:
+        apprentice.reset(k)
+
+    # Memory: an edit-only instruction is answered by the teacher once, then replayed for free.
+    take, by = apprentice.direct(job["id"], "karaoke captions please", "brief", segs, plan, [], "", [])
+    assert by == "teacher" and take.edit.caption_style == "karaoke"
+    take, by = apprentice.direct(job["id"], "Karaoke captions, please!", "brief", segs, plan, [], "", [])
+    assert by == "memory" and take.edit.caption_style == "karaoke"
+    apprentice.wait_idle()
+
+    # Watching: it practises on every teacher answer; after 8 good rounds it moves to Trial.
+    for i in range(8):  # the first instruction above already counted as one practice round
+        if apprentice.state()["director"]["stage"] != "watching":
+            break
+        take, by = apprentice.direct(job["id"], f"make it shorter version {i}", "brief", segs, plan, [], "", [])
+        assert by == "teacher"  # while watching, the paid model always answers
+        apprentice.wait_idle()
+    st = apprentice.state()["director"]
+    assert st["stage"] == "trial", st
+    assert any("Promoted to Trial" in e["text"] for e in apprentice.state()["events"])
+
+    # Trial/Trusted: when it's its turn and no check is due, it answers for free.
+    monkeypatch.setattr(apprentice, "_use_student", lambda skill: True)
+    monkeypatch.setattr(apprentice, "_audit", lambda skill: False)
+    take, by = apprentice.direct(job["id"], "make it shorter again", "brief", segs, plan, [], "", [])
+    assert by == "apprentice" and apprentice.state()["director"]["saved"] > 0
+    # With a check due, the teacher answers too and the agreement is recorded.
+    monkeypatch.setattr(apprentice, "_audit", lambda skill: True)
+    for i in range(10):
+        apprentice.direct(job["id"], f"make it shorter check {i}", "brief", segs, plan, [], "", [])
+    assert apprentice.state()["director"]["stage"] == "trusted"
+    # If spot-checks start disagreeing, it steps back down.
+    monkeypatch.setattr(apprentice, "director_agreement", lambda *a: 0.2)
+    for i in range(6):
+        apprentice.direct(job["id"], f"make it shorter drift {i}", "brief", segs, plan, [], "", [])
+    assert apprentice.state()["director"]["stage"] in ("trial", "watching")
+    monkeypatch.undo()
+
+    # Research memory: the same product is researched once.
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=teal:s=300x300", "-frames:v", "1",
+                    str(tmp / "soap.png")], check=True)
+    p = [tmp / "soap.png"]
+    _, by1 = apprentice.research(job["id"], "African black soap bar for acne", p)
+    _, by2 = apprentice.research(job["id"], "black soap ad, acne, african", p)
+    assert (by1, by2) == ("teacher", "memory")
+
+    # Scripts graduate on how much you edit its drafts.
+    s = apprentice.state(); s["script"]["stage"] = "trial"; apprentice._save_state(s)
+    draft = {"segments": [{"say": "Okay look at this", "visual": "avatar"}]}
+    for who, final in [("teacher", "Okay look at this one")] * 3 + [("apprentice", "Okay look at this")] * 6:
+        apprentice.on_script_approved({"first_draft": draft, "draft_by": who,
+                                       "script": {"segments": [{"say": final, "visual": "avatar"}]}})
+    assert apprentice.state()["script"]["stage"] == "trusted"
+
+    # Dashboard, pause, reset and the training export.
+    page = client.get("/apprentice")
+    assert page.status_code == 200 and "saved so far" in page.text and "Trusted" in page.text
+    client.post("/apprentice/director", data={"action": "off"})
+    assert apprentice.state()["director"]["enabled"] is False
+    take, by = apprentice.direct(job["id"], "karaoke captions please", "brief", segs, plan, [], "", [])
+    assert by == "teacher"  # paused: no memory or apprentice
+    client.post("/apprentice/director", data={"action": "on"})
+    client.post("/apprentice/director", data={"action": "reset"})
+    assert apprentice.state()["director"]["stage"] == "watching"
+    lines = client.get("/apprentice/examples.jsonl").text.strip().splitlines()
+    assert len(lines) >= 10 and json.loads(lines[0])["messages"][0]["role"] == "user"
+    apprentice.wait_idle()

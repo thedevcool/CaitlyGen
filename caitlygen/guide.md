@@ -8,7 +8,8 @@ CaitlyGen is a personal studio for short UGC-style video ads (TikTok, Reels, Sho
 - **Images** (/images): make presenter photos, product scenes, studio clean-ups; gallery.
 - **Learning** (/learning): the playbook CaitlyGen learned from your edits and results.
 - **Credit** (/wallet): balance, top-ups, spending history.
-- **Tour**: the "Tour" button in the top bar replays the guided tour any time. Link: [Start the tour](/?tour=1).
+- **Tour with Umi**: Umi, the little mascot, gives the guided tour. The **?** button in the top bar replays it any time. Link: [Start the tour](/?tour=1).
+- **Apprentice** (/apprentice, linked from Learning): a small model on the server that learns the paid AI's text jobs (Director, learning, script drafts) and takes them over gradually (Watching → Trial → Trusted), plus a memory that reuses product research and repeated Director instructions for free. Voice, lip-sync, images and music stay with fal.ai. Saved money shows there and on the Credit page.
 
 ## Making a video, step by step
 1. On Studio, tap **Add yourself**: a 10–60 second video of you talking to the camera (best: front-facing, good light, mouth visible, phone upright) or a photo. On phones, **Record yourself now** opens the front camera. No photo of yourself? Make a presenter in Images.

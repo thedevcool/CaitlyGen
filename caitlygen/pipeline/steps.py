@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from .. import costs, db, learning, notify
+from .. import apprentice, costs, db, learning, notify
 from ..config import settings
 from ..providers import fal, llm, research
 from . import captions, edit, images, media
@@ -51,15 +51,15 @@ def prepare(job: dict) -> None:
     notes = ""
     if data.get("research"):
         db.update_job(jid, stage="research")
-        costs.check(settings.prices.research_per_call, "Researching the product")
         try:
-            found = research.research_product(brief, products)
+            found, data["research_by"] = apprentice.research(jid, brief, products)
             notes = found.notes
             data["research_notes"], data["research_sources"] = found.notes, found.sources
+        except costs.BudgetExceeded:
+            raise
         except Exception as e:  # e.g. web search not enabled for the API key
             log.warning("Research skipped: %s", e)
             data["research_error"] = str(e)[:300]
-        costs.charge(jid, "research", settings.prices.research_per_call)
 
     # AI scene shots of the product, for lifestyle cutaways.
     if data.get("scenes") and products and not data.get("scenes_done"):
@@ -81,9 +81,10 @@ def prepare(job: dict) -> None:
 
     db.update_job(jid, stage="script")
     playbook, n_lessons = learning.prompt_block(exclude_job=jid)
-    costs.check(settings.prices.llm_per_call, "Writing the script")
-    script = llm.write_script(brief, products, presenter, data["target_seconds"], notes, labels, playbook)
-    costs.charge(jid, "script", settings.prices.llm_per_call)
+    script, data["draft_by"] = apprentice.write_script(jid, brief, products, presenter, data["target_seconds"],
+                                                       notes, labels, playbook)
+    data["first_draft"] = script.model_dump()  # how much you edit it teaches the apprentice
+    data.pop("draft_scored", None)
 
     data["script"] = script.model_dump()
     data["draft_script"] = script.model_dump()  # kept so CaitlyGen can learn from your edits

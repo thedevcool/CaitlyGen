@@ -12,14 +12,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
 
-from . import costs, db, learning, music, vault, worker
+from . import apprentice, costs, db, learning, music, vault, worker
 from .config import settings
 from .pipeline import edit, images, media
 from .providers import assistant, fal, llm
@@ -106,7 +106,7 @@ def index(request: Request):
 def wallet(request: Request):
     return TEMPLATES.TemplateResponse(request, "wallet.html", {
         "remaining": costs.balance(), "credit": costs.credit(), "spent": db.total_spent(),
-        "topups": db.credit_history(), "charges": db.spend_history(), "mock": settings.mock, "active": "wallet",
+        "topups": db.credit_history(), "charges": db.spend_history(), "mock": settings.mock, "active": "wallet", "saved": apprentice.total_saved(),
     })
 
 
@@ -346,6 +346,7 @@ def _store_plan(job: dict, segments: list[dict], edit_plan: dict | None, render:
     status = job["status"] if job["status"] in ("review", "done") else "review"
     if render:
         status = "queued"
+        apprentice.on_script_approved(data)
         if data.get("draft_script"):
             evidence = learning.edit_evidence(data["draft_script"], data["script"])
             if evidence:
@@ -395,21 +396,57 @@ def director(job_id: str, message: str = Form(...)):
         raise HTTPException(400, "Tell the director what you want.")
     data = job["data"]
     plan = edit.normalize(data.get("edit"), data.get("script"), len(data.get("products", [])))
-    costs.check(settings.prices.director_per_call, "Asking the director")
     try:
-        take = llm.direct(message, data.get("brief_used") or job["brief"], data["script"]["segments"], plan,
-                          data.get("product_labels") or [], learning.prompt_block(job_id)[0],
-                          data.get("director_log"))
+        take, by = apprentice.direct(job_id, message, data.get("brief_used") or job["brief"], data["script"]["segments"],
+                                     plan, data.get("product_labels") or [], learning.prompt_block(job_id)[0],
+                                     data.get("director_log"))
+    except costs.BudgetExceeded as e:
+        raise HTTPException(402, str(e))
     except Exception as e:
         raise HTTPException(502, f"The director couldn't do that: {e}")
-    costs.charge(job_id, "director", settings.prices.director_per_call)
     segs = _clean_segments([s.model_dump() for s in take.segments], len(data.get("products", [])))
     if not segs:
         raise HTTPException(502, "The director returned an empty script; nothing was changed.")
-    data.setdefault("director_log", []).append({"you": message, "director": take.reply, "at": time.time()})
+    data.setdefault("director_log", []).append({"you": message, "director": take.reply, "at": time.time(), "by": by})
     data["director_log"] = data["director_log"][-20:]
     est = _store_plan(job, segs, take.edit.model_dump(), render=take.render_now)
-    return JSONResponse({"reply": take.reply, "render": take.render_now, "estimate": est})
+    return JSONResponse({"reply": take.reply, "render": take.render_now, "estimate": est, "by": by})
+
+
+# ------------------------------------------------------------------ apprentice (small local model)
+@app.get("/apprentice")
+def apprentice_page(request: Request):
+    st = apprentice.state()
+    skills = []
+    for key, cfg in apprentice.SKILLS.items():
+        sk = st[key]
+        recent = sk["scores"][-10:]
+        skills.append({"key": key, **{k: v for k, v in cfg.items() if k != "price"}, **sk,
+                       "price": cfg["price"](), "agreement": round(sum(recent) / len(recent), 3) if recent else None,
+                       "samples": len(sk["scores"])})
+    return TEMPLATES.TemplateResponse(request, "apprentice.html", {
+        "skills": skills, "events": st["events"][:10], "saved": apprentice.total_saved(), "status": apprentice.model_status(),
+        "recommended": apprentice.recommended_model(), "model": apprentice.MODEL, "min_free": apprentice.MIN_FREE_MB,
+        "examples": sum(len(apprentice._examples(k, 10000)) for k in apprentice.SKILLS),
+        "remaining": costs.balance(), "credit": costs.credit(), "mock": settings.mock, "active": "learning",
+    })
+
+
+@app.post("/apprentice/{skill}")
+def apprentice_update(skill: str, action: str = Form(...)):
+    if skill not in apprentice.SKILLS:
+        raise HTTPException(404)
+    if action in ("on", "off"):
+        apprentice.set_enabled(skill, action == "on")
+    elif action == "reset":
+        apprentice.reset(skill)
+    return RedirectResponse("/apprentice", status_code=303)
+
+
+@app.get("/apprentice/examples.jsonl")
+def apprentice_export():
+    return Response(apprentice.export_jsonl(), media_type="application/x-ndjson",
+                    headers={"Content-Disposition": "attachment; filename=caitlygen-teacher-examples.jsonl"})
 
 
 # ------------------------------------------------------------------ in-app guide (chatbot)

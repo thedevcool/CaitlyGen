@@ -218,9 +218,41 @@ CaitlyGen is built for the phone first:
 - Every button is thumb-sized, timeline shots drag with a finger, and text boxes don't make the page zoom in when you tap them.
 - Laptops get the full side-by-side studio layout automatically.
 
+## The apprentice: costs that fall as you use it
+
+A small model on your own server learns the paid AI's **text jobs** and takes them over gradually. See it under **Learning → Apprentice**.
+
+| Skill | How it saves | Needs RAM? |
+|---|---|---|
+| Product research | **Memory**: a product you've researched before (same photo or near-identical brief, within 30 days) reuses those notes. Saves ~$0.20. | No |
+| Director | **Memory** replays edit-only instructions it has seen before ("karaoke captions"). The **apprentice** learns the rest. Saves ~$0.03 each. | Memory: no. Apprentice: yes |
+| Learning | The apprentice learns to update the playbook. ~$0.04 each. | Yes |
+| Script drafts | The apprentice learns to write first drafts. ~$0.10 each. | Yes |
+
+**How it takes over, gradually:**
+1. **Watching**: the paid AI does the work. The apprentice tries the same task in the background, for free, and is scored against the paid answer.
+2. **Trial**: after 8 good rounds it answers about half the requests. The paid AI double-checks half of those, and if they disagree, the paid answer is used.
+3. **Trusted**: after 10 good rounds in Trial it answers everything, and the paid AI spot-checks about 1 in 7. If its scores drop, it steps back down by itself.
+
+Scripts are judged by *you*, not by matching the paid model: they reach Trusted once you're editing its drafts about as little as the paid AI's. Each skill can be paused or reset. Money saved shows on the Apprentice and Credit pages. **Download its training examples** exports every paid answer as JSONL, if you ever want to fine-tune a bigger student on a rented GPU.
+
+**What it can't take over:** voice cloning, lip-sync, photo animation, images, music and cut-outs. Those need large video and audio models on a GPU, so they stay on fal.ai. For a video made from your own clip, the apprentice can bring the cost from about $0.55 to about $0.25. Lip-sync ($0.20) and voice (~$0.02) remain.
+
+**Setting up the small model** (optional; memory works without it):
+```bash
+curl -fsSL https://ollama.com/install.sh | sh
+ollama pull qwen2.5:1.5b        # ~1 GB RAM while running; use qwen2.5:0.5b on a 1-2 GB server
+```
+Then set `APPRENTICE_MODEL` in `.env` if you picked a different size, and restart CaitlyGen. The Apprentice page suggests a size for your server and shows whether it's ready. The model:
+- only runs when at least `APPRENTICE_MIN_FREE_MB` (default 1500 MB) is free, and otherwise rests and leaves the work to the paid AI;
+- unloads about 90 seconds after use (`APPRENTICE_KEEP_ALIVE`), so Ojaa gets its memory back;
+- uses half the CPU cores, and practises in the background one task at a time.
+
+It can't see images, so its script drafts work from the brief, the research notes and the product photo labels. The paid AI sees the photos. The small model is plain text-in, JSON-out, chosen to be reliable at small sizes. A DeepSeek-R1 distill would also work (`APPRENTICE_MODEL=deepseek-r1:1.5b`), but it's slower and less reliable at producing JSON.
+
 ## Tour and the Guide
 
-**Tour.** The first time you open CaitlyGen, a guided tour walks you through everything: a spotlight moves over each part of the screen, with animated cards for the steps you haven't reached yet (script, edit, Director, rendering). It crosses pages: Studio, then Library, Images, Learning and Credit. The first time you open a script, a short page tour explains the timeline, effects, Edit panel, Director, rendering, rating and files. Tap **?** in the top bar to replay it any time; on a video page it replays that page's tour. Keyboard: → next, ← back, Esc to close.
+**Tour with Umi.** Umi, the little round mascot, is your tour guide. The first time you open CaitlyGen, a guided tour walks you through everything: a spotlight moves over each part of the screen, with animated cards for the steps you haven't reached yet (script, edit, Director, rendering). It crosses pages: Studio, then Library, Images, Learning and Credit. The first time you open a script, a short page tour explains the timeline, effects, Edit panel, Director, rendering, rating and files. Tap **?** in the top bar to replay it any time; on a video page it replays that page's tour. Keyboard: → next, ← back, Esc to close.
 
 **Guide (chatbot).** The ✦ button in the corner opens a small chat that knows the whole app (from `caitlygen/guide.md`) and what's on your screen: the page, your balance, and on a video page its status, error and render cost. Ask "how do I…", "why did this fail?", or for advice on hooks. It streams its reasoning (tap "Thought for…" to read it) and links you to the right page. Conversations stay in your browser.
 
@@ -274,6 +306,7 @@ caitlygen/
   config.py           settings, model IDs, prices
   costs.py            estimates, the prepaid wallet, balance alerts
   learning.py         self-learning playbook from edits and results
+  apprentice.py       small local model that learns the paid AI's text jobs; memory
   music.py            music library: uploads and AI-generated tracks
   vault.py            video gallery: versions, scenes, zips, deleting
   guide.md            what the in-app Guide knows about the app (edit to teach it)
