@@ -229,8 +229,8 @@ def _fetch(url: str) -> tuple[bytes, str]:
     raise UmiError("Too many redirects for an image link.")
 
 
-def _ingest_image(img: ImageIn, dest_dir: Path, stem: str) -> str:
-    """Save one product image as PNG in the gallery; returns its gallery id."""
+def image_bytes(img: ImageIn) -> tuple[bytes, str]:
+    """The picture's bytes and type, from an HTTPS link (checked) or base64."""
     if img.url and img.data_base64:
         raise UmiError("Give each image as a url or as data_base64, not both.")
     if img.url:
@@ -244,9 +244,15 @@ def _ingest_image(img: ImageIn, dest_dir: Path, stem: str) -> str:
             raise UmiError("An image is over 15 MB.")
         mime = (img.mime or "").lower()
     else:
-        raise UmiError("Each product image needs a url or data_base64.")
+        raise UmiError("Each image needs a url or data_base64.")
     if mime and mime not in IMAGE_TYPES and not mime.startswith("application/octet-stream"):
-        raise UmiError(f"Product images must be JPEG, PNG or WebP (got {mime}).")
+        raise UmiError(f"Images must be JPEG, PNG or WebP (got {mime}).")
+    return raw, mime
+
+
+def _ingest_image(img: ImageIn, dest_dir: Path, stem: str) -> str:
+    """Save one product image as PNG in the gallery; returns its gallery id."""
+    raw, _ = image_bytes(img)
     dest_dir.mkdir(parents=True, exist_ok=True)
     src = dest_dir / f"{stem}.src"
     src.write_bytes(raw)
@@ -753,6 +759,62 @@ def build_mcp():
     @srv.tool(name="get_playbook", description="What CaitlyGen has learned about her style (lessons) and her own fixed rules.")
     async def get_playbook_tool() -> dict:
         return await call(get_playbook)
+
+    def photo_public(meta: dict) -> dict:
+        from . import photo
+        out = {"job_id": meta["id"], "status": {"queued": "working"}.get(meta["status"], meta["status"])}
+        if meta["status"] == "done":
+            out.update(result_url=signed_url(f"/share/photo/{meta['id']}/result.{meta['ext']}"),
+                       mime=photo.MIME[meta["format"]], width=meta["width"], height=meta["height"], bytes=meta["bytes"],
+                       ops_applied=meta["ops_applied"], seconds=meta["seconds"])
+        if meta["status"] == "failed":
+            out["error"] = meta.get("error", "It failed.")
+        if meta.get("notes"):
+            out["note"] = " ".join(meta["notes"])
+        if meta["status"] != "done":
+            out["check_again_with"] = "get_photo_job"
+        return out
+
+    async def photo_reply(meta: dict) -> list:
+        from . import photo
+        body = photo_public(meta)
+        if meta["status"] == "failed":
+            raise ToolError(body["error"])
+        out: list = [body]
+        if meta["status"] == "done":
+            prev = await anyio.to_thread.run_sync(lambda: photo.preview_bytes(meta["id"]))
+            if prev:
+                out.append(Image(data=prev, format="png"))
+        return out
+
+    @srv.tool(name="edit_photo", description=(
+        "Remove a photo's background and/or upscale it (2x or 4x), with free models on her server. Nothing is spent. "
+        "ops: any of remove_background, upscale (restore_faces is not available on this server yet). Order: upscale, "
+        "then remove background. background: transparent (default), white or a hex colour. format: png (default when "
+        "transparent), webp (default otherwise) or jpeg. Up to 15 MB and 24 megapixels; the long side is capped at 4096 px. "
+        "Returns result_url (signed, 24 hours) and a preview image, or status working: then call get_photo_job."))
+    async def edit_photo_tool(image: ImageIn, ops: list[str], scale: int = 2, background: str = "transparent",
+                              face_strength: float = 0.5, format: str = "", idempotency_key: str = "") -> list:
+        from . import photo
+
+        def go():
+            try:
+                raw, _ = image_bytes(image)
+                return photo.submit(raw, ops, scale, background, format, face_strength, idempotency_key)
+            except photo.PhotoError as e:
+                raise UmiError(str(e))
+        return await photo_reply(await call(go))
+
+    @srv.tool(name="get_photo_job", description="The result of an edit_photo job that was still working: same shape as edit_photo.")
+    async def get_photo_job_tool(job_id: str) -> list:
+        from . import photo
+
+        def go():
+            try:
+                return photo.wait(job_id, 15)
+            except photo.PhotoError as e:
+                raise UmiError(str(e))
+        return await photo_reply(await call(go))
 
     app = srv.streamable_http_app(streamable_http_path="/mcp", json_response=True, stateless_http=True,
                                   transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))

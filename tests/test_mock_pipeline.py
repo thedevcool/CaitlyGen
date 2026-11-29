@@ -830,7 +830,7 @@ def test_umi_ai_mcp_end_to_end(env, monkeypatch):
     assert init.status_code == 200 and init.json()["result"]["serverInfo"]["name"] == "CaitlyGen"
     names = {t["name"] for t in _mcp(client, T, "tools/list").json()["result"]["tools"]}
     assert names == {"list_projects", "create_draft", "update_draft", "list_videos", "search_videos", "get_video",
-                     "get_updates", "get_portfolio_summary", "get_playbook"}
+                     "get_updates", "get_portfolio_summary", "get_playbook", "edit_photo", "get_photo_job"}
 
     # webhook: capture deliveries instead of sending them
     sent = []
@@ -973,3 +973,39 @@ def test_guide_chat_survives_retired_free_models(env, monkeypatch):
     monkeypatch.setattr(assistant, "_events", lambda m, msgs: (_ for _ in ()).throw(err(404, "No endpoints found matching your data policy")))
     msg = [d for k, d in assistant.chat([{"role": "user", "content": "Hi"}], "") if k == "error"][0]
     assert "Privacy" in msg
+
+
+def test_umi_ai_photo_tools(env, monkeypatch):
+    import base64
+    from urllib.parse import urlparse
+
+    tmp, client, worker = env
+    from caitlygen import db
+
+    monkeypatch.setenv("CG_MCP_TOKEN", "photo-token")
+    db.set_kv("mcp_token", None)
+    T = "photo-token"
+    img = {"data_base64": base64.b64encode((tmp / "p0.png").read_bytes()).decode(), "mime": "image/png"}
+
+    out, res = _tool(client, T, "edit_photo", image=img, ops=["remove_background", "upscale"], scale=2, idempotency_key="ph-1")
+    assert out["status"] == "done", out
+    assert out["ops_applied"] == ["upscale", "remove_background"] and out["mime"] == "image/png"
+    assert (out["width"], out["height"]) == (1600, 1600) and out["bytes"] > 0
+    assert any(c["type"] == "image" for c in res["content"])  # a preview
+    u = urlparse(out["result_url"])
+    got = client.get(f"{u.path}?{u.query}")
+    assert got.status_code == 200 and got.headers["content-type"] == "image/png"
+    assert client.get(u.path).status_code == 403  # unsigned
+    assert _tool(client, T, "edit_photo", image=img, ops=["upscale"], idempotency_key="ph-1")[0]["job_id"] == out["job_id"]
+    assert _tool(client, T, "get_photo_job", job_id=out["job_id"])[0]["status"] == "done"
+
+    flat, _ = _tool(client, T, "edit_photo", image=img, ops=["remove_background"], background="#f6f1e8", format="jpeg")
+    assert flat["mime"] == "image/jpeg" and flat["result_url"].split("?")[0].endswith(".jpg")
+    note, _ = _tool(client, T, "edit_photo", image=img, ops=["restore_faces", "upscale"], scale=4)
+    assert note["status"] == "done" and "Face restoration" in note["note"] and note["width"] == 3200
+    assert "isn't available" in _tool(client, T, "edit_photo", image=img, ops=["restore_faces"])[0]["error"]
+    assert "scale must be 2 or 4" in _tool(client, T, "edit_photo", image=img, ops=["upscale"], scale=3)[0]["error"]
+    assert "hex colour" in _tool(client, T, "edit_photo", image=img, ops=["remove_background"], background="blue")[0]["error"]
+    bad = {"data_base64": base64.b64encode(b"not a picture").decode(), "mime": "image/png"}
+    assert "can read" in _tool(client, T, "edit_photo", image=bad, ops=["upscale"])[0]["error"]
+    assert "photo job id" in _tool(client, T, "get_photo_job", job_id="../../etc")[0]["error"]

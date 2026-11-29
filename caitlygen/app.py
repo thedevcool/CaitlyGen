@@ -460,7 +460,20 @@ def video_link(job_id: str):
     return RedirectResponse(f"/?draft={job_id}#composer" if job["status"] == "draft" else f"/jobs/{job_id}", status_code=303)
 
 
-@app.get("/share/{job_id}/{kind}/{n}")
+@app.get("/share/photo/{photo_id}/{name}")
+def shared_photo(photo_id: str, name: str, exp: int = 0, sig: str = ""):
+    """A photo edited for Umi AI (signed, expires after 24 hours)."""
+    from . import photo
+    if not umi.check_link(f"/share/photo/{photo_id}/{name}", exp, sig):
+        raise HTTPException(403, "This link has expired or isn't valid. Ask for a fresh one.")
+    f = photo.result_file(photo_id)
+    if not f or f.name != name:
+        raise HTTPException(404, "That photo has been cleared (results are kept for 24 hours).")
+    return FileResponse(f, media_type=photo.MIME["jpeg" if f.suffix == ".jpg" else f.suffix[1:]],
+                        headers={"Cache-Control": "private, max-age=3600"})
+
+
+@app.get("/share/{job_id}/{kind}/{n:int}")
 def shared_file(job_id: str, kind: str, n: int, exp: int = 0, sig: str = ""):
     """Signed, expiring links handed to Umi AI (no sign-in needed, nothing else reachable)."""
     if kind not in ("video", "web", "poster") or not umi.check_link(f"/share/{job_id}/{kind}/{n}", exp, sig):

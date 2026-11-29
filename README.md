@@ -280,7 +280,9 @@ CaitlyGen has a private **MCP server** at `https://<your CaitlyGen address>/mcp`
 - **send planned ideas as drafts**: `create_draft` (title, brief, project, length, notes, product photos as HTTPS links or base64 including WebP, reference links, product/audience/angle/tags, `source_ref`, `idempotency_key`) and `update_draft` while it's still a draft;
 - **find and read videos**: `list_projects`, `list_videos`, `search_videos`, `get_video` (script, captions, versions with `mime_type`, `bytes`, `width`, `height`, signed 24-hour `download_url` / `poster_url`, and `web_url` for renders over 80 MB, plus a thumbnail image), `get_updates` (events since a cursor: created, script_ready, rendered, failed, rated, results_added), `get_portfolio_summary` (structured fields, tags, project and a `memory_note`) and `get_playbook`.
 
-No tool spends money, writes scripts, renders or deletes: she finishes drafts in the studio. Drafts open at `/videos/<id>` with a **From Umi** banner; finishing one keeps the same id.
+No tool spends money, writes scripts, renders or deletes: she finishes drafts in the studio.
+
+**Photo tools** (free, on the server): `edit_photo` removes a background (IS-Net) and/or upscales 2x or 4x (Real-ESRGAN general x4v3), with a transparent, white or hex-colour background and PNG, WebP or JPEG out; `get_photo_job` picks up results that took longer than 20 seconds. Models are downloaded once from their official GitHub releases into `data/models` (checked against pinned SHA-256s; about 185 MB) and run without PyTorch, through ONNX Runtime. Each job runs alone in its own process and only starts when there is enough free memory (about 0.9 GB for background removal, 0.35 GB for upscaling; `CG_PHOTO_MIN_FREE_MB` overrides) and no video is being written or rendered, so a small shared server isn't squeezed. Photos and results are deleted after 24 hours. Face restoration needs far more memory and isn't offered on a small server. Drafts open at `/videos/<id>` with a **From Umi** banner; finishing one keeps the same id.
 
 Set up (both sides use the same values; keep them out of chat and code):
 

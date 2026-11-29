@@ -25,8 +25,9 @@ RestartSec=5
 # and CaitlyGen cannot eat all the memory.
 Nice=10
 CPUWeight=30
-MemoryHigh=600M
-MemoryMax=900M
+# photo tools for Umi AI briefly need ~0.8 GB in a child process; they only start when the server has room
+MemoryHigh=1100M
+MemoryMax=1400M
 
 [Install]
 WantedBy=multi-user.target
