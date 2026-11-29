@@ -45,6 +45,11 @@ CaitlyGen is a personal studio for short UGC-style video ads (TikTok, Reels, Sho
 ## Learning
 - After you approve an edited script or rate a video, CaitlyGen updates its playbook. New scripts use it plus your best-performing scripts. You can add your own rules (never changed by the app), edit or delete lessons, pause, or reset.
 
+## Umi AI (your chat) and the studio
+- Umi, in your Umi AI chat, can plan an ad with you and **send it here as a draft**: it shows in Recent and in its project with a **✦ From Umi** badge, and you get an email. Open it (the link in Umi's message, or tap the draft): the idea, length, project and product photos are filled in, and Umi's notes and reference links sit on top. **Add yourself**, check the rest, then tap **Write the script**. Umi can't spend money, write scripts, render or delete anything; you do those here.
+- When the video is done, Umi can read it back (script, versions, poster, your rating and numbers) to add it to your portfolio and remember what worked. **Send to Umi** on a finished video opens your Umi AI chat about it (when it's set up).
+- **Learning → Umi AI connection** shows whether Umi is connected and when it last connected, and has **Rotate the token** (the new token is shown once: put it in Umi AI's settings as CAITLYGEN_MCP_TOKEN).
+
 ## Phone (install as an app)
 - Tap **Install** in the top bar (or [open the install guide](/?install=1)) and Umi shows the right steps for the device it detects.
 - iPhone/iPad in Safari: tap Share (square with an arrow; on iPhone in the bottom bar, or tap ⋯ first), scroll, tap **Add to Home Screen**, then **Add**. In Chrome/Edge/Firefox on iOS: Share in the address bar or menu → Add to Home Screen (if it's missing, open the page in Safari).

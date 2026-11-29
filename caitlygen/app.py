@@ -16,11 +16,12 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
+from starlette.routing import Route
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
 
-from . import apprentice, costs, db, learning, music, vault, worker
+from . import apprentice, costs, db, learning, music, umi, vault, worker
 from .config import settings
 from .pipeline import edit, images, media
 from .providers import assistant, fal, llm
@@ -37,6 +38,7 @@ _basic = HTTPBasic(auto_error=False)
 AUTH_COOKIE = "cg_auth"
 AUTH_DAYS = 180
 OPEN_PATHS = ("/login", "/logout", "/manifest.webmanifest", "/sw.js", "/offline")
+OPEN_PREFIXES = ("/share/",)  # signed, expiring links for Umi AI (checked in the route)
 
 
 def _auth_token(password: str) -> str:
@@ -54,7 +56,7 @@ def auth(request: Request, creds: HTTPBasicCredentials | None = Depends(_basic))
     scripts can still send the password with HTTP Basic auth.
     """
     password = os.getenv("CG_PASSWORD")
-    if not password or request.url.path in OPEN_PATHS:
+    if not password or request.url.path in OPEN_PATHS or request.url.path.startswith(OPEN_PREFIXES):
         return
     cookie = request.cookies.get(AUTH_COOKIE, "")
     if cookie and secrets.compare_digest(cookie, _auth_token(password)):
@@ -69,12 +71,16 @@ async def lifespan(_: FastAPI):
     costs.ensure_wallet()
     images.resume_pending()
     stop = worker.start() if os.getenv("CG_NO_WORKER") != "1" else None
-    yield
+    async with MCP_SERVER.session_manager.run():  # the Umi AI connection (/mcp)
+        yield
     if stop:
         stop.set()
 
 
+MCP_SERVER, MCP_HANDLER = umi.build_mcp()
 app = FastAPI(title="CaitlyGen", lifespan=lifespan, dependencies=[Depends(auth)])
+# /mcp has its own bearer-token check (Umi AI), separate from the password sign-in
+app.router.routes.append(Route("/mcp", endpoint=MCP_HANDLER, methods=["GET", "POST", "DELETE"]))
 app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
 
 
@@ -220,12 +226,20 @@ def _has_file(f: UploadFile | None) -> bool:
 
 @app.get("/")
 def index(request: Request):
+    draft = None
+    if request.query_params.get("draft"):
+        d = db.get_job(request.query_params["draft"])
+        draft = d if d and d["status"] == "draft" else None
+    picked = [i for i in request.query_params.get("products", "").split(",") if i]
+    if draft:
+        picked = draft["data"].get("draft_products", []) + picked
     return TEMPLATES.TemplateResponse(request, "index.html", {
         "jobs": db.list_jobs(30),
         "projects": db.list_projects(),
-        "current_project": request.query_params.get("project", ""),
+        "current_project": (draft or {}).get("project_id") or request.query_params.get("project", ""),
+        "draft": draft,
         "picked_me": request.query_params.get("me", ""),
-        "picked_products": [i for i in request.query_params.get("products", "").split(",") if i][:MAX_PRODUCTS],
+        "picked_products": picked[:MAX_PRODUCTS],
         "gallery": [i for i in db.list_images(60) if i["status"] == "done"],
         "remaining": costs.balance(),
         "credit": costs.credit(),
@@ -285,6 +299,7 @@ def create_job(
     scenes: bool = Form(False),
     project: str = Form(""),
     new_project: str = Form(""),
+    draft_id: str = Form(""),
 ):
     products = [p for p in products if _has_file(p)]
     picked = [i for i in product_images.split(",") if i.strip()]
@@ -296,7 +311,15 @@ def create_job(
         raise HTTPException(400, "Type a brief or record a voice note describing what you want.")
     target_seconds = max(10, min(target_seconds, settings.max_video_seconds))
 
-    job_id = db.create_job("photo", brief, {}, status="uploading")
+    keep: dict = {}
+    draft = db.get_job(draft_id) if draft_id else None
+    if draft and draft["status"] == "draft":  # a draft from Umi AI: finish it under the same id
+        job_id = draft_id
+        keep = {k: v for k, v in draft["data"].items()
+                if k in ("title", "notes", "from_umi_ai", "source_ref", "reference_urls", "plan", "draft_products")}
+        db.update_job(job_id, status="uploading", brief=brief)
+    else:
+        job_id = db.create_job("photo", brief, {}, status="uploading")
     d = job_dir(job_id) / "in"
     d.mkdir(exist_ok=True)
     try:
@@ -322,6 +345,7 @@ def create_job(
             shutil.copy(src, dest)
             product_paths.append(dest)
         data = {
+            **keep,
             "poster": str(poster),
             "avatar": str(av),
             "products": [str(x) for x in product_paths],
@@ -337,10 +361,14 @@ def create_job(
         if _has_file(voice_sample):
             data["voice_ref"] = str(media.to_wav(_save(voice_sample, d / "voice_src"), d / "voice_ref.wav"))
     except HTTPException:
+        if keep:  # a draft stays a draft: she can try again
+            db.update_job(job_id, status="draft")
+            raise
         shutil.rmtree(job_dir(job_id), ignore_errors=True)
         db.update_job(job_id, status="failed", error="Upload rejected")
         raise
-    db.update_job(job_id, mode=mode, data=data, status="new", project_id=_pick_project(project, new_project))
+    pid = _pick_project(project, new_project) or ((draft or {}).get("project_id", "") if keep else "")
+    db.update_job(job_id, mode=mode, data=data, status="new", project_id=pid)
     return RedirectResponse(f"/jobs/{job_id}", status_code=303)
 
 
@@ -425,9 +453,36 @@ def _job_or_404(job_id: str) -> dict:
     return job
 
 
+@app.get("/videos/{job_id}")
+def video_link(job_id: str):
+    """The stable link Umi AI hands out: a draft opens in the Studio, anything else on its page."""
+    job = _job_or_404(job_id)
+    return RedirectResponse(f"/?draft={job_id}#composer" if job["status"] == "draft" else f"/jobs/{job_id}", status_code=303)
+
+
+@app.get("/share/{job_id}/{kind}/{n}")
+def shared_file(job_id: str, kind: str, n: int, exp: int = 0, sig: str = ""):
+    """Signed, expiring links handed to Umi AI (no sign-in needed, nothing else reachable)."""
+    if kind not in ("video", "web", "poster") or not umi.check_link(f"/share/{job_id}/{kind}/{n}", exp, sig):
+        raise HTTPException(403, "This link has expired or isn't valid. Ask for a fresh one.")
+    f = umi.share_file(job_id, kind, n)
+    if not f:
+        raise HTTPException(404, "That version no longer exists.")
+    media_type = "image/jpeg" if kind == "poster" else "video/mp4"
+    return FileResponse(f, media_type=media_type, headers={"Cache-Control": "private, max-age=3600"})
+
+
+@app.post("/umi/token")
+def umi_rotate_token(request: Request):
+    new = umi.rotate_token()
+    return _learning(request, new_token=new)
+
+
 @app.get("/jobs/{job_id}")
 def job_page(request: Request, job_id: str):
     job = _job_or_404(job_id)
+    if job["status"] == "draft":
+        return RedirectResponse(f"/?draft={job_id}#composer", status_code=303)
     script = job["data"].get("script")
     n_prod = len(job["data"].get("products", []))
     ed = edit.normalize(job["data"].get("edit"), script, n_prod) if script else None
@@ -446,6 +501,7 @@ def job_page(request: Request, job_id: str):
         "fx": {"transition": {k: v[0] for k, v in edit.TRANSITIONS.items()}, "hold": edit.HOLDS,
                "sticker": edit.STICKERS, "sticker_pos": edit.STICKER_POS, "sfx": edit.SFX},
         "backgrounds": edit.BACKGROUNDS, "colours": edit.COLOURS,
+        "umi_chat": umi.chat_url(job_id) if job["status"] == "done" else "",
     })
 
 
@@ -853,17 +909,26 @@ def job_feedback(job_id: str, rating: int = Form(0), note: str = Form(""),
     db.update_job(job_id, data=data)
     if json.dumps(fb, sort_keys=True) != before:
         learning.enqueue(job_id, "feedback")
+        old = json.loads(before)
+        if (fb.get("rating"), fb.get("note")) != (old.get("rating"), old.get("note")):
+            db.add_event(job_id, "rated")
+        if fb.get("metrics") != old.get("metrics"):
+            db.add_event(job_id, "results_added")
     return RedirectResponse(f"/jobs/{job_id}#feedback", status_code=303)
 
 
 # ------------------------------------------------------------------ learning
 @app.get("/learning")
 def learning_page(request: Request):
+    return _learning(request)
+
+
+def _learning(request: Request, new_token: str = ""):
     pb = learning.load()
     return TEMPLATES.TemplateResponse(request, "learning.html", {
         "pb": pb, "stats": learning.stats(), "examples": learning.best_examples(3), "score": learning.score,
         "remaining": costs.balance(), "credit": costs.credit(), "mock": settings.mock, "active": "learning",
-        "price": settings.prices.learn_per_call,
+        "price": settings.prices.learn_per_call, "umi": umi.status_card(), "new_token": new_token,
     })
 
 

@@ -1264,3 +1264,16 @@ body.intro-open { overflow: hidden; }
   .a-render .ix-steps i::after { transform: scaleX(1) !important; } .a-credit circle.f { stroke-dashoffset: 90; }
   .a-learn .saved, .a-learn .down, .a-credit .mail { transform: translateX(-50%) !important; } .a-director .dots { display: none; }
 }
+
+/* ---------- Umi AI: drafts and the connection ---------- */
+.umi-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  letter-spacing: .06em; text-transform: uppercase; color: var(--glow); border: 1px solid rgba(255, 179, 138, .4); background: rgba(255, 179, 138, .08); white-space: nowrap; }
+.umi-chip.on-tile { position: absolute; right: 10px; top: 10px; z-index: 1; background: rgba(10, 9, 8, .75); }
+.umi-draft { border-color: rgba(255, 179, 138, .35); background: linear-gradient(180deg, rgba(255, 179, 138, .07), transparent 70%); margin-bottom: 20px; }
+.umi-draft-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.umi-notes { white-space: pre-wrap; color: var(--ink-2); line-height: 1.55; margin-top: 8px; }
+.umi-plan { margin: 10px 0 4px; } .umi-plan summary { display: flex; gap: 10px; align-items: center; cursor: pointer; list-style: none; }
+.umi-plan summary::-webkit-details-marker { display: none; }
+.umi-send { margin-top: 10px; gap: 8px; }
+.umi-dot { width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #fff4ec 0 14%, transparent 15%), linear-gradient(160deg, #ffd2b8, #ff9a6b 60%, #ff6a3d); }
+.umi-conn code { color: var(--ink-2); font-size: 11.5px; overflow-wrap: anywhere; text-align: right; }

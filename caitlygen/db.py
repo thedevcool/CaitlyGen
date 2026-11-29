@@ -74,6 +74,9 @@ with _conn() as _c:
     if "project_id" not in {r[1] for r in _c.execute("PRAGMA table_info(jobs)")}:
         _c.execute("ALTER TABLE jobs ADD COLUMN project_id TEXT NOT NULL DEFAULT ''")  # '' = Unsorted
     _c.execute("CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, created REAL NOT NULL, name TEXT NOT NULL)")
+    # What happened to each video, in order: read by Umi AI (get_updates) and sent to its webhook.
+    _c.execute("CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, "
+               "video_id TEXT NOT NULL, type TEXT NOT NULL)")
     # Two pots of prepaid credit: 'fal' (voice, lips, images, music) and 'anthropic' (scripts, research,
     # Director, learning). Older installs had one shared pot: its top-ups become the fal.ai pot, and
     # past spending is sorted into the pot that paid for it.
@@ -117,12 +120,48 @@ def list_jobs(limit: int = 50) -> list[dict[str, Any]]:
     return [_row(r) for r in rows]  # type: ignore[misc]
 
 
+STATUS_EVENTS = {"review": "script_ready", "done": "rendered", "failed": "failed"}
+
+
 def update_job(job_id: str, **fields: Any) -> None:
     if "data" in fields:
         fields["data"] = json.dumps(fields["data"])
     cols = ", ".join(f"{k}=?" for k in fields)
     with _lock, _conn() as c:
+        before = c.execute("SELECT status FROM jobs WHERE id=?", (job_id,)).fetchone() if "status" in fields else None
         c.execute(f"UPDATE jobs SET {cols} WHERE id=?", (*fields.values(), job_id))
+    status = fields.get("status")
+    if (status in STATUS_EVENTS and before is not None and before["status"] != status
+            and before["status"] != "uploading" and fields.get("error") != "Upload rejected"):
+        add_event(job_id, STATUS_EVENTS[status])
+
+
+# ------------------------------------------------------------------ events (for Umi AI)
+event_hooks: list = []  # called with each new event (the webhook sender registers here)
+
+
+def add_event(video_id: str, type_: str) -> dict[str, Any]:
+    with _lock, _conn() as c:
+        cur = c.execute("INSERT INTO events (at, video_id, type) VALUES (?,?,?)", (time.time(), video_id, type_))
+        ev = {"id": int(cur.lastrowid), "at": time.time(), "video_id": video_id, "type": type_}
+    for hook in list(event_hooks):
+        try:
+            hook(ev)
+        except Exception:  # a hook must never break the caller
+            pass
+    return ev
+
+
+def events_after(after_id: int, limit: int = 100) -> list[dict[str, Any]]:
+    with _conn() as c:
+        rows = c.execute("SELECT * FROM events WHERE id > ? ORDER BY id LIMIT ?", (after_id, limit)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def recent_events(limit: int = 50) -> list[dict[str, Any]]:
+    with _conn() as c:
+        rows = c.execute("SELECT * FROM events ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+    return [dict(r) for r in reversed(rows)]
 
 
 def claim_next(status_from: str, status_to: str) -> dict[str, Any] | None:

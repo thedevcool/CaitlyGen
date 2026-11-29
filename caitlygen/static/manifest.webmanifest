@@ -5,27 +5,111 @@
   "description": "Your personal AI studio for short video ads. Say it roughly, get it polished.",
   "start_url": "/?source=app",
   "scope": "/",
+  "launch_handler": {
+    "client_mode": [
+      "navigate-existing",
+      "auto"
+    ]
+  },
+  "handle_links": "preferred",
   "display": "standalone",
-  "display_override": ["standalone", "minimal-ui"],
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "orientation": "portrait",
   "background_color": "#050505",
   "theme_color": "#050505",
-  "categories": ["productivity", "photo", "video", "business"],
+  "categories": [
+    "productivity",
+    "photo",
+    "video",
+    "business"
+  ],
   "prefer_related_applications": false,
   "icons": [
-    {"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
-    {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
-    {"src": "/static/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+    {
+      "src": "/static/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ],
   "shortcuts": [
-    {"name": "New video", "short_name": "New video", "url": "/?source=shortcut", "icons": [{"src": "/static/icon-192.png", "sizes": "192x192"}]},
-    {"name": "Library", "short_name": "Library", "url": "/library", "icons": [{"src": "/static/icon-192.png", "sizes": "192x192"}]},
-    {"name": "Images", "short_name": "Images", "url": "/images", "icons": [{"src": "/static/icon-192.png", "sizes": "192x192"}]}
+    {
+      "name": "New video",
+      "short_name": "New video",
+      "url": "/?source=shortcut",
+      "icons": [
+        {
+          "src": "/static/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Library",
+      "short_name": "Library",
+      "url": "/library",
+      "icons": [
+        {
+          "src": "/static/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Images",
+      "short_name": "Images",
+      "url": "/images",
+      "icons": [
+        {
+          "src": "/static/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
   ],
   "screenshots": [
-    {"src": "/static/screens/studio.jpg", "sizes": "540x919", "type": "image/jpeg", "form_factor": "narrow", "label": "Start a video: you, your product, your idea"},
-    {"src": "/static/screens/script.jpg", "sizes": "540x919", "type": "image/jpeg", "form_factor": "narrow", "label": "Shape the script and every shot"},
-    {"src": "/static/screens/video.jpg", "sizes": "540x919", "type": "image/jpeg", "form_factor": "narrow", "label": "Your finished video, ready to post"},
-    {"src": "/static/screens/library.jpg", "sizes": "540x919", "type": "image/jpeg", "form_factor": "narrow", "label": "Every version and scene, kept"}
+    {
+      "src": "/static/screens/studio.jpg",
+      "sizes": "540x919",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Start a video: you, your product, your idea"
+    },
+    {
+      "src": "/static/screens/script.jpg",
+      "sizes": "540x919",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Shape the script and every shot"
+    },
+    {
+      "src": "/static/screens/video.jpg",
+      "sizes": "540x919",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Your finished video, ready to post"
+    },
+    {
+      "src": "/static/screens/library.jpg",
+      "sizes": "540x919",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Every version and scene, kept"
+    }
   ]
 }

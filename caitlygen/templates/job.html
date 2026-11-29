@@ -33,6 +33,7 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
       Download · {{ job.data.seconds }}s
     </a>
+    {% if umi_chat %}<a class="btn ghost umi-send" href="{{ umi_chat }}" target="_blank" rel="noopener"><span class="umi-dot" aria-hidden="true"></span>Send to Umi</a>{% endif %}
     {% endif %}
   </aside>
 
@@ -44,6 +45,8 @@
     </p>
     <h1 class="title">{{ script.title if script else 'Shaping your idea…' }}</h1>
     {% if script and script.angle %}<p class="angle">{{ script.angle }}</p>{% endif %}
+    {% if job.data.from_umi_ai %}<details class="umi-plan"><summary><span class="umi-chip">✦ From Umi</span><span class="faint small">the plan you made in your chat</span></summary>
+      <div class="umi-notes small">{% if job.data.plan and job.data.plan.product %}<b>Product:</b> {{ job.data.plan.product }}<br>{% endif %}{% if job.data.plan and job.data.plan.audience %}<b>For:</b> {{ job.data.plan.audience }}<br>{% endif %}{% if job.data.plan and job.data.plan.angle %}<b>Angle:</b> {{ job.data.plan.angle }}<br>{% endif %}{{ job.data.notes }}{% if job.data.reference_urls %}<br><span class="faint">References:</span> {% for u in job.data.reference_urls %}<a class="linkish" href="{{ u }}" target="_blank" rel="noopener noreferrer">link {{ loop.index }}</a>{% if not loop.last %} · {% endif %}{% endfor %}{% endif %}</div></details>{% endif %}
     {% if job.data.draft_by == 'apprentice' %}<a class="learned-chip" href="/apprentice"><b>✦</b> Drafted by your apprentice · free</a>{% endif %}
     {% if job.data.research_by == 'memory' %}<a class="learned-chip" href="/apprentice"><b>✦</b> Research reused from memory · free</a>{% endif %}
     {% if job.data.lessons_used %}<a class="learned-chip" href="/learning"><b>✦</b> Written with {{ job.data.lessons_used }} thing{{ 's' if job.data.lessons_used != 1 }} CaitlyGen learned from you</a>{% endif %}

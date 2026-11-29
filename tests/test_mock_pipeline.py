@@ -25,7 +25,8 @@ def env(tmp_path_factory):
 
     from caitlygen import app as app_module, worker
 
-    return tmp, TestClient(app_module.app), worker
+    with TestClient(app_module.app) as client:  # runs startup, like the real server (the MCP endpoint needs it)
+        yield tmp, client, worker
 
 
 def _run_until(worker, status, db, job_id, limit=5):
@@ -789,3 +790,144 @@ def test_feature_intro_is_on_every_page(env):
     js = (ROOT / "caitlygen" / "static" / "intro.js").read_text()
     assert "cg-intro-seen" in js and "Watch the intro" in js and js.count('class="ix-slide"') == 1  # slides are built from data
     assert client.get("/static/intro.js").status_code == 200
+
+
+def _mcp(client, token, method, params=None, id_=1):
+    r = client.post("/mcp", json={"jsonrpc": "2.0", "id": id_, "method": method, **({"params": params} if params else {})},
+                    headers={"Accept": "application/json, text/event-stream", "Authorization": f"Bearer {token}"})
+    return r
+
+
+def _tool(client, token, name, **args):
+    r = _mcp(client, token, "tools/call", {"name": name, "arguments": args})
+    assert r.status_code == 200, r.text
+    res = r.json()["result"]
+    texts = [c["text"] for c in res["content"] if c["type"] == "text"]
+    if res.get("isError"):
+        return {"error": texts[0] if texts else "error"}, res
+    return json.loads(texts[0]), res
+
+
+def test_umi_ai_mcp_end_to_end(env, monkeypatch):
+    """Umi AI sends a draft, she finishes it in the studio, Umi AI reads the result back."""
+    import base64
+    import hashlib
+    import hmac
+    from urllib.parse import urlparse
+
+    tmp, client, worker = env
+    from caitlygen import db, umi
+
+    # Not set up yet → 503; wrong token → 401
+    monkeypatch.delenv("CG_MCP_TOKEN", raising=False)
+    db.set_kv("mcp_token", None)
+    assert _mcp(client, "x", "tools/list").status_code == 503
+    monkeypatch.setenv("CG_MCP_TOKEN", "test-token-123")
+    assert _mcp(client, "nope", "tools/list").status_code == 401
+    T = "test-token-123"
+    init = _mcp(client, T, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                          "clientInfo": {"name": "umi-ai", "version": "1"}})
+    assert init.status_code == 200 and init.json()["result"]["serverInfo"]["name"] == "CaitlyGen"
+    names = {t["name"] for t in _mcp(client, T, "tools/list").json()["result"]["tools"]}
+    assert names == {"list_projects", "create_draft", "update_draft", "list_videos", "search_videos", "get_video",
+                     "get_updates", "get_portfolio_summary", "get_playbook"}
+
+    # webhook: capture deliveries instead of sending them
+    sent = []
+    monkeypatch.setattr(umi, "WEBHOOK_URL", "https://portfolio.example/api/umi/caitlygen")
+    monkeypatch.setattr(umi, "WEBHOOK_SECRET", "whsec")
+    monkeypatch.setattr(umi, "RETRY_DELAYS", (0,))
+
+    class Ok:
+        status_code = 200
+
+    monkeypatch.setattr(umi.httpx, "post", lambda url, content, timeout, headers: sent.append((content, headers)) or Ok())
+
+    start = _tool(client, T, "get_updates")[0]["cursor"]
+    png = base64.b64encode((tmp / "p0.png").read_bytes()).decode()
+    args = dict(title="Shea butter winter ad", brief="30s ad for my GLOW shea butter, dry winter skin, end with order on IG.",
+                project_name="GLOW launch", target_seconds=15, notes="Hook on the pain. She likes warm looks.",
+                product_images=[{"data_base64": png, "mime": "image/png"}], reference_urls=["https://www.tiktok.com/@x/video/1"],
+                product="GLOW whipped shea butter", audience="women with dry skin", angle="winter rescue",
+                tags=["skincare"], source_ref="thread-42", idempotency_key="idem-1")
+    draft, _ = _tool(client, T, "create_draft", **args)
+    vid = draft["video_id"]
+    assert draft["status"] == "draft" and draft["studio_url"].endswith(f"/videos/{vid}")
+    again, _ = _tool(client, T, "create_draft", **args)
+    assert again["video_id"] == vid and "idempotency_key" in again["note"]  # a retry makes no second draft
+    bad, _ = _tool(client, T, "create_draft", title="x", brief="y", target_seconds=20)
+    assert "15, 30 or 45" in bad["error"]
+    bad, _ = _tool(client, T, "create_draft", title="x", brief="y", reference_urls=["http://insecure.example"])
+    assert "https" in bad["error"]
+    assert _tool(client, T, "update_draft", video_id=vid, notes="Hook on the pain. Warm look, karaoke captions.")[0]["status"] == "draft"
+
+    # In the studio: the link opens the draft, pre-filled, marked "From Umi"
+    r = client.get(f"/videos/{vid}", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith(f"/?draft={vid}")
+    page = client.get(f"/?draft={vid}").text
+    assert "From Umi" in page and "Shea butter winter ad" in page and "dry winter skin" in page and f'value="{vid}"' in page
+    gid = db.get_job(vid)["data"]["draft_products"][0]
+    assert gid in page  # the product photo is pre-picked
+    assert client.get(f"/jobs/{vid}", follow_redirects=False).status_code == 303
+    listed = _tool(client, T, "list_videos", from_umi_ai=True)[0]["videos"]
+    assert listed[0]["video_id"] == vid and listed[0]["project"] == "GLOW launch"
+
+    # She finishes it: same video_id from here on
+    r = client.post("/jobs", files=[("avatar", ("me.mp4", (tmp / "me.mp4").read_bytes()))],
+                    data={"brief": "30s ad for my GLOW shea butter, dry winter skin.", "target_seconds": "15",
+                          "product_images": gid, "draft_id": vid}, follow_redirects=False)
+    assert r.headers["location"] == f"/jobs/{vid}"
+    job = db.get_job(vid)
+    assert job["status"] == "new" and job["data"]["from_umi_ai"] and job["data"]["source_ref"] == "thread-42"
+    assert "can't be changed" in _tool(client, T, "update_draft", video_id=vid, title="new")[0]["error"]
+    job = _run_until(worker, "review", db, vid)
+    assert job["status"] == "review"
+    segs = job["data"]["script"]["segments"]
+    client.post(f"/jobs/{vid}/script", data={"script_json": json.dumps({"segments": segs}), "action": "approve"})
+    job = _run_until(worker, "done", db, vid, limit=8)
+    assert job["status"] == "done", job.get("error")
+    client.post(f"/jobs/{vid}/feedback", data={"rating": "1", "note": "Loved the hook", "views": "12000", "sales": "9"})
+
+    ups = _tool(client, T, "get_updates", cursor=start)[0]
+    mine = [e["type"] for e in ups["events"] if e["video_id"] == vid]
+    assert mine == ["created", "script_ready", "rendered", "rated", "results_added"], mine
+    assert _tool(client, T, "get_updates", cursor=ups["cursor"])[0]["events"] == []
+
+    # get_video: details, version file facts, signed links that work without sign-in and expire
+    info, res = _tool(client, T, "get_video", video_id=vid)
+    assert any(c["type"] == "image" and c["mimeType"] == "image/jpeg" for c in res["content"])
+    assert info["status"] == "done" and info["script"]["segments"] and info["results"]["views"] == 12000
+    v = info["versions"][-1]
+    assert v["mime_type"] == "video/mp4" and v["bytes"] > 0 and v["width"] and v["height"] and "web_url" not in v
+    u = urlparse(v["download_url"])
+    got = client.get(f"{u.path}?{u.query}")
+    assert got.status_code == 200 and got.headers["content-type"] == "video/mp4"
+    assert client.get(f"{u.path}?{u.query.replace('sig=', 'sig=0')}").status_code == 403
+    p = urlparse(info["thumbnail_url"])
+    assert client.get(f"{p.path}?{p.query}").headers["content-type"] == "image/jpeg"
+
+    s, _ = _tool(client, T, "get_portfolio_summary", video_id=vid)
+    assert s["product"] == "GLOW whipped shea butter" and s["project"] == "GLOW launch" and "skincare" in s["tags"]
+    assert s["hook"] and s["key_lines"] and s["results"]["sales"] == 9 and s["rating"]["thumb"] == "up"
+    assert "12,000 views" in s["memory_note"] and s["version"] == v["n"] and s["her_edits"] is not None
+    assert _tool(client, T, "search_videos", query="shea butter")[0]["videos"][0]["video_id"] == vid
+    assert "rules" in _tool(client, T, "get_playbook")[0]
+
+    # the webhook deliveries were signed as agreed
+    umi._pool.submit(lambda: None).result()
+    assert sent, "no webhook deliveries"
+    body, headers = sent[-1]
+    expect = "sha256=" + hmac.new(b"whsec", f"{headers['X-CaitlyGen-Timestamp']}.".encode() + body, hashlib.sha256).hexdigest()
+    assert headers["X-CaitlyGen-Signature"] == expect
+    payload = json.loads(body)
+    assert payload["video_id"] == vid and payload["delivery_id"] and payload["from_umi_ai"] is True
+    assert {json.loads(b)["event"] for b, _ in sent} >= {"created", "rendered", "rated"}
+
+    # the connection card, and rotating the token
+    page = client.get("/learning").text
+    assert 'id="umi-ai"' in page and "Connected" in page and "<title>Learning" in page
+    page = client.post("/umi/token").text
+    new = db.get_kv("mcp_token")
+    assert new and new in page and _mcp(client, T, "tools/list").status_code == 401
+    assert _mcp(client, new, "tools/list").status_code == 200
+    db.set_kv("mcp_token", None)

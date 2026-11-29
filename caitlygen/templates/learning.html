@@ -99,6 +99,32 @@
     </details>
   </div>
 </div>
+
+<div class="panel umi-conn fade fade-3" id="umi-ai" style="margin-top:20px">
+  <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap">
+    <div><h2 class="section" style="margin:0 0 4px">Umi AI connection</h2>
+      <p class="muted small" style="margin:0">Umi, in your chat, can send ideas here as drafts and read finished videos back for your portfolio. It can't spend, render or delete anything.</p></div>
+    <span class="stage-pill {{ 'trusted' if umi.configured and umi.last_seen else ('trial' if umi.configured else '') }}">{{ 'Connected' if umi.configured and umi.last_seen else ('Ready, not used yet' if umi.configured else 'Not set up') }}</span>
+  </div>
+  <div class="rows" style="margin-top:14px">
+    <div class="row-item"><span>Address</span><code class="small">{{ umi.url }}</code></div>
+    <div class="row-item"><span>Last connected</span><span class="small" data-ts="{{ umi.last_seen or '' }}">{{ 'never' if not umi.last_seen else '' }}</span></div>
+    <div class="row-item"><span>Instant notices (webhook)</span><span class="small">{% if umi.webhook %}{% if umi.last_delivery %}{{ 'last one delivered' if umi.last_delivery.ok else 'last one failed (' ~ umi.last_delivery.status ~ ')' }}{% else %}on, nothing sent yet{% endif %}{% else %}off: Umi checks for updates when you chat{% endif %}</span></div>
+    <div class="row-item"><span>“Send to Umi” button</span><span class="small">{{ 'on' if umi.chat else 'off (set CG_UMI_CHAT_URL)' }}</span></div>
+  </div>
+  {% if new_token %}
+  <div class="note" style="margin-top:14px">
+    <b>New token. Copy it now; it won't be shown again.</b> Put it in Umi AI's settings (CAITLYGEN_MCP_TOKEN on Vercel). The old one stopped working.
+    <div class="inline-form" style="margin-top:10px"><input class="input" id="umi-token" readonly value="{{ new_token }}" aria-label="New token"><button type="button" class="btn sm" onclick="navigator.clipboard.writeText(document.getElementById('umi-token').value).then(()=>this.textContent='Copied')">Copy</button></div>
+  </div>
+  {% endif %}
+  <form method="post" action="/umi/token" style="margin-top:14px" onsubmit="return confirm('Make a new token? Umi AI stops connecting until you give it the new one.')">
+    <button class="btn ghost sm">{{ 'Rotate the token' if umi.configured else 'Create a token' }}</button>
+  </form>
+</div>
+<script>
+document.querySelectorAll('[data-ts]').forEach(el => { const t = +el.dataset.ts; if (t) el.textContent = new Date(t * 1000).toLocaleString(); });
+</script>
 {% endblock %}
 {% block scripts %}
 <script>

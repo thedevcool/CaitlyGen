@@ -273,6 +273,26 @@ Then set `APPRENTICE_MODEL` in `.env` if you picked a different size, and restar
 
 It can't see images, so its script drafts work from the brief, the research notes and the product photo labels. The paid AI sees the photos. The small model is plain text-in, JSON-out, chosen to be reliable at small sizes. A DeepSeek-R1 distill would also work (`APPRENTICE_MODEL=deepseek-r1:1.5b`), but it's slower and less reliable at producing JSON.
 
+## Umi AI: send ideas from your chat, read results back (MCP)
+
+CaitlyGen has a private **MCP server** at `https://<your CaitlyGen address>/mcp` (Streamable HTTP, `Authorization: Bearer <token>`), so her Umi AI chat can:
+
+- **send planned ideas as drafts**: `create_draft` (title, brief, project, length, notes, product photos as HTTPS links or base64 including WebP, reference links, product/audience/angle/tags, `source_ref`, `idempotency_key`) and `update_draft` while it's still a draft;
+- **find and read videos**: `list_projects`, `list_videos`, `search_videos`, `get_video` (script, captions, versions with `mime_type`, `bytes`, `width`, `height`, signed 24-hour `download_url` / `poster_url`, and `web_url` for renders over 80 MB, plus a thumbnail image), `get_updates` (events since a cursor: created, script_ready, rendered, failed, rated, results_added), `get_portfolio_summary` (structured fields, tags, project and a `memory_note`) and `get_playbook`.
+
+No tool spends money, writes scripts, renders or deletes: she finishes drafts in the studio. Drafts open at `/videos/<id>` with a **From Umi** banner; finishing one keeps the same id.
+
+Set up (both sides use the same values; keep them out of chat and code):
+
+```ini
+CG_MCP_TOKEN=...                 # openssl rand -base64 32  → Umi AI: CAITLYGEN_MCP_TOKEN
+CG_UMI_WEBHOOK_URL=https://<portfolio>/api/umi/caitlygen      # optional, instant notices
+CG_UMI_WEBHOOK_SECRET=...        # openssl rand -hex 32     → Umi AI: CAITLYGEN_WEBHOOK_SECRET
+CG_UMI_CHAT_URL=https://<portfolio>/admin/chat?from=caitlygen&video={video_id}   # optional "Send to Umi" button
+```
+
+Webhook deliveries are `POST {delivery_id, event, video_id, at, status, from_umi_ai, source_ref}` with `X-CaitlyGen-Timestamp` (unix seconds) and `X-CaitlyGen-Signature: sha256=<hex HMAC-SHA256 of "<timestamp>.<raw body>">`, retried up to 4 times (re-signed each time). The token can also be created or rotated on **Learning → Umi AI connection**.
+
 ## Tour and the Guide
 
 **Tour with Umi.** Umi, the little round mascot, is your tour guide. The first time you open CaitlyGen, a guided tour walks you through everything: a spotlight moves over each part of the screen, with animated cards for the steps you haven't reached yet (script, edit, Director, rendering). It crosses pages: Studio, then Library, Images, Learning and Credit. The first time you open a script, a short page tour explains the timeline, effects, Edit panel, Director, rendering, rating and files. Tap **?** in the top bar to replay it any time; on a video page it replays that page's tour. Keyboard: → next, ← back, Esc to close.

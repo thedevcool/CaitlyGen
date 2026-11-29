@@ -9,7 +9,19 @@
   </div>
 </section>
 
+{% if draft %}{% set dd = draft.data %}
+<section class="panel umi-draft fade" id="composer" aria-label="Draft from Umi">
+  <div class="umi-draft-head"><span class="umi-chip">✦ From Umi</span><span class="faint small">planned in your chat · nothing has been spent yet</span></div>
+  <h2 class="title" style="margin:10px 0 4px">{{ dd.title or 'An idea from Umi' }}</h2>
+  {% if dd.plan and (dd.plan.product or dd.plan.audience or dd.plan.angle) %}
+  <p class="muted small" style="margin:0">{% if dd.plan.product %}<b>Product:</b> {{ dd.plan.product }}{% endif %}{% if dd.plan.audience %} · <b>For:</b> {{ dd.plan.audience }}{% endif %}{% if dd.plan.angle %} · <b>Angle:</b> {{ dd.plan.angle }}{% endif %}</p>{% endif %}
+  {% if dd.notes %}<details class="more" open><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>Umi's notes</summary><div class="inner umi-notes">{{ dd.notes }}</div></details>{% endif %}
+  {% if dd.reference_urls %}<p class="small" style="margin:10px 0 0"><span class="faint">References she liked:</span> {% for u in dd.reference_urls %}<a class="linkish" href="{{ u }}" target="_blank" rel="noopener noreferrer">link {{ loop.index }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+  <p class="small" style="margin:12px 0 0">The idea, length and product photos are filled in below. <b>Add yourself</b>, check the rest, then tap <b>Write the script</b>.</p>
+</section>
+{% endif %}
 <form id="f" method="post" action="/jobs" enctype="multipart/form-data" class="composer fade fade-2">
+  {% if draft %}<input type="hidden" name="draft_id" value="{{ draft.id }}">{% endif %}
   <!-- You -->
   <div class="you-col">
   <label class="drop portrait{{ ' has' if picked_me }}" id="you">
@@ -54,7 +66,7 @@
 
     <div>
       <label class="field-label" for="brief">The idea</label>
-      <textarea class="prompt" id="brief" name="brief" placeholder="30 seconds for my shea butter. For women with dry skin. Handmade, no fragrance. End with ‘order on Instagram’."></textarea>
+      <textarea class="prompt" id="brief" name="brief" placeholder="30 seconds for my shea butter. For women with dry skin. Handmade, no fragrance. End with ‘order on Instagram’.">{{ draft.brief if draft else '' }}</textarea>
       <div class="toolbar" style="margin-top:14px">
         <button type="button" class="mic" id="rec"><span class="dot"></span><span id="rec-label">Record a voice note</span></button>
         <span class="file-chip linkish">or attach audio<input type="file" name="narration" id="narration" accept="audio/*,video/*"></span>
@@ -78,9 +90,9 @@
     <div class="toolbar" style="margin-top:14px">
       <span class="field-label" style="margin:0">Length</span>
       <div class="seg-ctl" role="radiogroup" aria-label="Length">
-        <input type="radio" id="l15" name="target_seconds" value="15"><label for="l15">15s</label>
-        <input type="radio" id="l30" name="target_seconds" value="30" checked><label for="l30">30s</label>
-        <input type="radio" id="l45" name="target_seconds" value="45"><label for="l45">45s</label>
+        <input type="radio" id="l15" name="target_seconds" value="15" {{ 'checked' if (draft and draft.data.target_seconds == 15) or (not draft and 15 == 30) }}><label for="l15">15s</label>
+        <input type="radio" id="l30" name="target_seconds" value="30" {{ 'checked' if (draft and draft.data.target_seconds == 30) or (not draft and 30 == 30) }}><label for="l30">30s</label>
+        <input type="radio" id="l45" name="target_seconds" value="45" {{ 'checked' if (draft and draft.data.target_seconds == 45) or (not draft and 45 == 30) }}><label for="l45">45s</label>
       </div>
     </div>
 
@@ -91,7 +103,7 @@
       </label>
       <label class="switch">
         <span class="txt">Research it online<small>Search the web for facts, reviews and angles · about $0.20</small></span>
-        <input type="checkbox" name="research" value="true" checked><span class="knob"></span>
+        <input type="checkbox" name="research" value="true" {{ 'checked' if not draft or draft.data.research }}><span class="knob"></span>
       </label>
       <label class="switch">
         <span class="txt">AI scene shots<small>Two lifestyle shots of your product to cut to · about $0.08</small></span>
@@ -128,12 +140,14 @@
   <div class="library">
     {% for j in shown %}
     {% set working = j.status in ('new', 'scripting', 'queued', 'rendering') %}
-    <a class="tile" href="/jobs/{{ j.id }}">
+    <a class="tile" href="{{ '/?draft=' ~ j.id ~ '#composer' if j.status == 'draft' else '/jobs/' ~ j.id }}">
       <div class="frame">
-        <span class="badge {{ 'working' if working else j.status }}">{{ {'new':'writing','scripting':'writing','queued':'rendering','rendering':'rendering','review':'review','done':'ready','failed':'failed'}.get(j.status, j.status) }}</span>
-        <img src="/media/{{ j.id }}/poster" alt="" loading="lazy" onerror="this.style.display='none'">
+        <span class="badge {{ 'working' if working else j.status }}">{{ {'new':'writing','scripting':'writing','queued':'rendering','rendering':'rendering','review':'review','done':'ready','failed':'failed','draft':'draft'}.get(j.status, j.status) }}</span>
+        {% if j.data.from_umi_ai %}<span class="umi-chip on-tile">✦ Umi</span>{% endif %}
+        {% if j.status == 'draft' and j.data.draft_products %}<img src="/images/{{ j.data.draft_products[0] }}.jpg" alt="" loading="lazy" onerror="this.style.display='none'">
+        {% else %}<img src="/media/{{ j.id }}/poster" alt="" loading="lazy" onerror="this.style.display='none'">{% endif %}
       </div>
-      <div class="name">{{ (j.data.script.title if j.data.script else j.brief) or 'Untitled' }}</div>
+      <div class="name">{{ (j.data.script.title if j.data.script else (j.data.title or j.brief)) or 'Untitled' }}</div>
       <div class="meta">{% if j.data.seconds %}{{ j.data.seconds|round|int }}s · {% endif %}${{ '%.2f' % j.spent_usd }}</div>
     </a>
     {% endfor %}
