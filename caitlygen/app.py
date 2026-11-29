@@ -168,8 +168,14 @@ def ready():
         "" if keys or os.getenv("ANTHROPIC_API_KEY") else "add the Anthropic key")
     add("voice", "Voice & lips", "ok" if keys or os.getenv("FAL_KEY") else "warn",
         "" if keys or os.getenv("FAL_KEY") else "add the fal.ai key")
-    left = costs.balance()
-    add("credit", "Credit", "ok" if left >= 0.5 else "warn", f"${left:.2f} left" if left >= 0.5 else f"only ${left:.2f} left")
+    low = [p for p in costs.summary() if p["tracked"] and p["remaining"] < 0.5]
+    unset = [p for p in costs.summary() if not p["tracked"]]
+    if low:
+        add("credit", "Credit", "warn", " and ".join(f"only ${p['remaining']:.2f} {p['label']} left" for p in low))
+    elif unset and not settings.mock:
+        add("credit", "Credit", "warn", f"set your {unset[0]['label']} balance")
+    else:
+        add("credit", "Credit", "ok", costs.balance_text())
     return {"ready": not any(c["level"] == "bad" for c in checks), "checks": checks}
 
 
@@ -230,24 +236,27 @@ def index(request: Request):
 @app.get("/wallet")
 def wallet(request: Request):
     return TEMPLATES.TemplateResponse(request, "wallet.html", {
-        "remaining": costs.balance(), "credit": costs.credit(), "spent": db.total_spent(),
+        "remaining": costs.balance(), "credit": costs.credit(), "spent": db.total_spent(), "pots": costs.summary(),
         "topups": db.credit_history(), "charges": db.spend_history(), "mock": settings.mock, "active": "wallet", "saved": apprentice.total_saved(),
     })
 
 
 @app.post("/wallet")
-def wallet_update(action: str = Form(...), usd: float = Form(...), note: str = Form("")):
+def wallet_update(action: str = Form(...), usd: float = Form(...), note: str = Form(""), pot: str = Form("fal")):
+    if pot not in costs.POTS:
+        raise HTTPException(400, "Unknown credit pot.")
     if not 0 <= usd <= 10_000:
         raise HTTPException(400, "Enter an amount between 0 and 10000.")
+    name = costs.POTS[pot]
     if action == "topup":
         if usd <= 0:
             raise HTTPException(400, "Top-up must be more than $0.")
-        db.add_credit(usd, note.strip()[:120] or "Top-up")
+        db.add_credit(usd, note.strip()[:120] or f"{name} top-up", pot)
     elif action == "set":
-        # Match the real balance on fal.ai + Anthropic: book the difference.
-        diff = round(usd - costs.balance(), 4)
-        if diff:
-            db.add_credit(diff, "Balance corrected to match providers")
+        # Match the real balance on that provider's dashboard: book the difference.
+        diff = round(usd - costs.pot_balance(pot), 4)
+        if diff or not costs.tracked(pot):
+            db.add_credit(diff, f"{name} balance set to match the dashboard", pot)
     else:
         raise HTTPException(400, "Unknown action.")
     return RedirectResponse("/wallet", status_code=303)
@@ -578,7 +587,7 @@ def apprentice_export():
 def _page_context(path: str) -> str:
     """What the user is looking at, built on the server from the page address."""
     path = (path or "/").split("?")[0][:200]
-    lines = [f"Page: {path}", f"Credit left: ${costs.balance():.2f} of ${costs.credit():.2f}"]
+    lines = [f"Page: {path}", f"Credit left: {costs.balance_text()}"]
     parts = path.strip("/").split("/")
     if len(parts) >= 2 and parts[0] == "jobs" and (job := db.get_job(parts[1])):
         d = job["data"]

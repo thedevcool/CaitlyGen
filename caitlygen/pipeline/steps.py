@@ -243,7 +243,8 @@ def render(job: dict) -> None:
     vault.record_render(jid, data, final, d / "thumb.jpg", clips, segments, lengths)
     db.update_job(jid, status="done", data=data, stage="")
     spent = (db.get_job(jid) or {}).get("spent_usd", 0)
-    notify.send(f"CaitlyGen: video ready · ${spent:.2f} spent · ${costs.balance():.2f} left",
+    fal_left = costs.pot_balance("fal")
+    notify.send(f"CaitlyGen: video ready · ${spent:.2f} spent · ${fal_left:.2f} fal.ai left",
                 f"\"{script.get('title', 'Your video')}\" is done ({data['seconds']}s).\n"
                 f"Watch and download: {notify.job_link(jid)}\n\n"
-                f"This video cost ${spent:.2f}. Credit left: ${costs.balance():.2f} of ${costs.credit():.2f}.")
+                f"This video cost ${spent:.2f}. Credit left: {costs.balance_text()}.")

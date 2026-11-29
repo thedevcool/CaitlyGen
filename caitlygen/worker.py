@@ -20,7 +20,7 @@ def _run(job: dict, fn, phase: str) -> None:
         db.update_job(job["id"], status="failed", error=f"{phase}: {e}")
         notify.send("CaitlyGen: a job failed",
                     f"{phase} failed: {e}\n{notify.job_link(job['id'])}\n\n"
-                    f"Credit left: ${costs.balance():.2f}")
+                    f"Credit left: {costs.balance_text()}")
 
 
 def tick() -> bool:

@@ -1119,3 +1119,17 @@ html.cg-splash-on #cg-splash, #cg-splash.out { display: grid; }
 html.cg-reveal main.wrap, html.cg-reveal .top, html.cg-reveal .tabbar { animation: sp-reveal .7s var(--ease) both; }
 @keyframes sp-reveal { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { #cg-splash .sp-umi { transform: scale(2.25); } }
+
+/* ---------- credit: two pots ---------- */
+.pots { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; margin-top: 36px; }
+.pot.unset { border-color: rgba(255, 179, 138, .35); }
+.pot-head { display: grid; grid-template-columns: auto 1fr; gap: 20px; align-items: center; }
+.pot-ring { width: 96px; height: 96px; transform: rotate(-90deg); }
+.pot-ring circle { fill: none; stroke-width: 6; }
+.pot-ring .track { stroke: var(--surface-3); }
+.pot-ring .fill { stroke-linecap: round; transition: stroke-dashoffset 1.2s var(--ease); }
+.amount.sm { font-size: clamp(40px, 7vw, 56px); margin-top: 4px; }
+.pot-tag { font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px;
+  border: 1px solid var(--line-2); color: var(--muted); white-space: nowrap; }
+.pot-tag.anthropic { color: var(--glow); border-color: rgba(255, 179, 138, .35); }
+@media (max-width: 560px) { .pot-ring { width: 76px; height: 76px; } .pots { margin-top: 24px; } }

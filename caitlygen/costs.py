@@ -1,8 +1,13 @@
 """Cost estimates, the prepaid wallet, and low-balance alerts.
 
-You pay once (e.g. $10 of credit on fal.ai + Anthropic). CaitlyGen keeps its own
-wallet of that amount, takes every paid step out of it, blocks anything that
-would overdraw it, and emails you as the balance goes down.
+You prepay two providers, so the wallet has two pots:
+  fal        fal.ai: voice, lip-sync, photo animation, images, music, cut-outs, voice notes
+  anthropic  Anthropic: scripts, online research, the Director, learning updates
+Every paid step comes out of the pot that pays for it, anything that would overdraw that pot
+is blocked, and you get an email as each pot runs down (50%, 25%, 10%).
+
+A pot you haven't set a balance for yet (e.g. Anthropic on an older install) is counted but
+not enforced, and the Credit page asks you to set it.
 """
 from __future__ import annotations
 
@@ -50,47 +55,107 @@ def estimate_render(script: dict, mode: str) -> dict[str, float]:
 
 
 # ------------------------------------------------------------------ wallet
+POTS = {"fal": "fal.ai", "anthropic": "Anthropic"}
+ANTHROPIC_STEPS = {"script", "research", "learn", "director"}
+
+
+def pot_of(step: str) -> str:
+    return "anthropic" if step in ANTHROPIC_STEPS else "fal"
+
+
 def ensure_wallet() -> None:
-    """First start: load the starting credit (CG_STARTING_CREDIT_USD, default $10)."""
-    if not db.has_credits() and settings.starting_credit_usd > 0:
-        db.add_credit(settings.starting_credit_usd, "Starting credit")
+    """First start: load the starting credit for each pot.
+
+    CG_STARTING_CREDIT_FAL / CG_STARTING_CREDIT_ANTHROPIC; without them, CG_STARTING_CREDIT_USD
+    (default $10) goes to fal.ai, which is the pot that limits how many videos you can make.
+    """
+    if db.has_credits():
+        return
+    fal = settings.starting_credit_fal if settings.starting_credit_fal is not None else settings.starting_credit_usd
+    if fal > 0:
+        db.add_credit(fal, "Starting credit", "fal")
+    if settings.starting_credit_anthropic:
+        db.add_credit(settings.starting_credit_anthropic, "Starting credit", "anthropic")
+
+
+def tracked(pot: str) -> bool:
+    return db.has_credits(pot)
+
+
+def pot_balance(pot: str) -> float:
+    return round(db.total_credit(pot) - db.total_spent(pot), 4)
+
+
+def pot_credit(pot: str) -> float:
+    return db.total_credit(pot)
+
+
+def summary() -> list[dict]:
+    out = []
+    for key, label in POTS.items():
+        total, left = pot_credit(key), pot_balance(key)
+        out.append({"key": key, "label": label, "tracked": tracked(key), "credit": total, "remaining": left,
+                    "spent": round(db.total_spent(key), 4),
+                    "share": max(0.0, min(1.0, left / total)) if total > 0 else 0.0})
+    return out
+
+
+def _headline() -> dict:
+    """The pot closest to running out: that's the one the top bar shows."""
+    pots = [p for p in summary() if p["tracked"]] or summary()[:1]
+    return min(pots, key=lambda p: p["share"])
 
 
 def balance() -> float:
-    return round(db.total_credit() - db.total_spent(), 4)
+    """What the top bar shows: the balance of the pot closest to running out."""
+    return _headline()["remaining"]
 
 
 def credit() -> float:
-    return db.total_credit()
+    return _headline()["credit"]
 
 
-def check(amount: float, what: str) -> None:
+def balance_text() -> str:
+    """Both pots in one line, for emails and the guide chat."""
+    parts = []
+    for p in summary():
+        parts.append(f"{p['label']} ${p['remaining']:.2f} of ${p['credit']:.2f}" if p["tracked"] else f"{p['label']} not set")
+    return " · ".join(parts)
+
+
+def check(amount: float, what: str, pot: str = "fal") -> None:
     if settings.mock:
         return
     if amount > settings.max_job_usd:
         raise BudgetExceeded(f"{what} would cost ~${amount:.2f}, over the per-video cap of ${settings.max_job_usd:.2f}.")
-    left = balance()
+    if not tracked(pot):
+        return  # no balance set for this pot yet: counted, not enforced
+    left = pot_balance(pot)
+    name = POTS.get(pot, pot)
     if amount > left:
-        notify.send("CaitlyGen: out of credit",
-                    f"{what} needs ~${amount:.2f} but only ${left:.2f} is left.\n"
-                    f"Top up on fal.ai / Anthropic, then record it here: {notify.wallet_link()}")
-        raise BudgetExceeded(f"{what} would cost ~${amount:.2f}, but only ${left:.2f} credit is left. Top up to continue.")
+        notify.send(f"CaitlyGen: {name} credit used up",
+                    f"{what} needs ~${amount:.2f} of {name} credit but only ${left:.2f} is left.\n"
+                    f"Top up on {name}, then record it here: {notify.wallet_link()}")
+        raise BudgetExceeded(f"{what} would cost ~${amount:.2f}, but only ${left:.2f} of {name} credit is left. "
+                             f"Top up on {name} and record it on the Credit page to continue.")
 
 
 def charge(job_id: str, step: str, usd: float) -> None:
-    """Take a paid step out of the wallet and send an alert if a threshold was crossed."""
+    """Take a paid step out of its pot and send an alert if that pot crossed a threshold."""
     if settings.mock or usd <= 0:
         return
-    before = balance()
-    db.record_spend(job_id, step, usd)
-    after = balance()
-    total = credit()
+    pot = pot_of(step)
+    before = pot_balance(pot)
+    db.record_spend(job_id, step, usd, pot)
+    after = pot_balance(pot)
+    total = pot_credit(pot)
     if total <= 0:
         return
+    name = POTS[pot]
     for level in ALERT_LEVELS:
         mark = total * level
         if before > mark >= after:
-            notify.send(f"CaitlyGen: {int(level * 100)}% of your credit left",
-                        f"Your CaitlyGen balance is now ${after:.2f} of ${total:.2f}.\n"
-                        f"Spending so far: ${total - after:.2f}. Details: {notify.wallet_link()}")
+            notify.send(f"CaitlyGen: {int(level * 100)}% of your {name} credit left",
+                        f"Your {name} balance is now ${after:.2f} of ${total:.2f}.\n"
+                        f"Spent there so far: ${total - after:.2f}. Details: {notify.wallet_link()}")
             break

@@ -1,56 +1,70 @@
 {% extends "base.html" %}
 {% block title %}Credit · CaitlyGen{% endblock %}
 {% block body %}
-{% set share = [[(remaining / credit) if credit > 0 else 0, 0]|max, 1]|min %}
-{% set c = 2 * 3.14159 * 76 %}
-<section class="wallet-hero fade">
-  <svg class="big-ring{{ ' low' if share < 0.25 }}" viewBox="0 0 168 168" aria-hidden="true">
-    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="{{ '#ff4b2b' if share < 0.25 else '#ffffff' }}"/><stop offset="1" stop-color="#ffb38a"/>
-    </linearGradient></defs>
-    <circle class="track" cx="84" cy="84" r="76"/>
-    <circle class="fill" cx="84" cy="84" r="76" stroke-dasharray="{{ c }}" stroke-dashoffset="{{ c }}" data-to="{{ c * (1 - share) }}"/>
-  </svg>
+{% set c = 2 * 3.14159 * 46 %}
+{% set pays = {'fal': 'Voice, lip-sync, images, music, cut-outs', 'anthropic': 'Scripts, research, Director, learning'} %}
+{% set where = {'fal': 'fal.ai/dashboard/billing', 'anthropic': 'console.anthropic.com → Billing'} %}
+<section class="hero fade">
   <div>
-    <p class="eyebrow">Credit left</p>
-    <div class="amount">${{ '%.2f' % remaining }}<small>of ${{ '%.2f' % credit }}</small></div>
-    {% if saved > 0 %}<p style="margin:10px 0 0"><a class="learned-chip" href="/apprentice" style="margin:0"><b>✦</b> Your apprentice has saved ${{ '%.2f' % saved }} so far</a></p>{% endif %}
-    <p class="lede" style="margin-top:14px">You get an email after every video with what it cost and what's left, and again at 50%, 25% and 10%. Nothing paid runs once the balance can't cover it.</p>
+    <p class="eyebrow">Credit</p>
+    <h1 class="display">Two pots,<br><em>no surprises.</em></h1>
+    <p class="lede">You prepay fal.ai and Anthropic separately, so each has its own balance here. Every paid step comes out of the pot that pays for it, nothing runs if that pot can't cover it, and you get an email at 50%, 25% and 10% of each.</p>
+    {% if saved > 0 %}<p style="margin:14px 0 0"><a class="learned-chip" href="/apprentice" style="margin:0"><b>✦</b> Your apprentice has saved ${{ '%.2f' % saved }} so far</a></p>{% endif %}
   </div>
 </section>
 
-<div class="grid-2 fade fade-2" style="margin-top:48px">
-  <div class="panel">
-    <h2 class="section">Add credit</h2>
-    <p class="muted small" style="margin:-6px 0 16px">Top up on fal.ai and console.anthropic.com, then record the total here.</p>
-    <form method="post" action="/wallet" style="display:grid;gap:10px">
-      <input type="hidden" name="action" value="topup">
-      <input class="input" type="number" name="usd" min="0.01" step="0.01" placeholder="Amount, e.g. 10" required>
-      <div class="inline-form">
-        <input class="input" type="text" name="note" placeholder="Note (optional)">
-        <button class="btn">Add</button>
+<div class="pots fade fade-2">
+  {% for p in pots %}
+  <article class="panel pot {{ 'unset' if not p.tracked }}{{ ' low' if p.tracked and p.share < 0.25 }}" id="pot-{{ p.key }}">
+    <div class="pot-head">
+      <svg class="pot-ring{{ ' low' if p.tracked and p.share < 0.25 }}" viewBox="0 0 104 104" aria-hidden="true">
+        <defs><linearGradient id="g-{{ p.key }}" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="{{ '#ff4b2b' if p.tracked and p.share < 0.25 else '#ffffff' }}"/><stop offset="1" stop-color="#ffb38a"/>
+        </linearGradient></defs>
+        <circle class="track" cx="52" cy="52" r="46"/>
+        <circle class="fill" cx="52" cy="52" r="46" stroke="url(#g-{{ p.key }})" stroke-dasharray="{{ c }}" stroke-dashoffset="{{ c }}" data-to="{{ c * (1 - p.share) }}"/>
+      </svg>
+      <div>
+        <p class="eyebrow" style="margin:0">{{ p.label }}</p>
+        {% if p.tracked %}
+        <div class="amount sm">${{ '%.2f' % p.remaining }}<small>of ${{ '%.2f' % p.credit }}</small></div>
+        {% else %}
+        <div class="amount sm" style="color:var(--muted)">Not set</div>
+        {% endif %}
+        <p class="faint small" style="margin:4px 0 0">{{ pays[p.key] }}</p>
       </div>
+    </div>
+    {% if not p.tracked %}
+    <p class="note" style="margin:16px 0 0">Set what's left on {{ where[p.key] }} so CaitlyGen can guard it and warn you. Until then its spending is counted but never blocked.{% if p.spent > 0 %} Spent so far: ${{ '%.2f' % p.spent }}.{% endif %}</p>
+    {% endif %}
+    <form method="post" action="/wallet" class="inline-form" style="margin-top:16px">
+      <input type="hidden" name="action" value="set"><input type="hidden" name="pot" value="{{ p.key }}">
+      <input class="input" type="number" name="usd" min="0" step="0.01" placeholder="{{ 'Balance on the dashboard' if not p.tracked else 'Set to, e.g. %.2f' % p.remaining }}" aria-label="Set {{ p.label }} balance" required>
+      <button class="btn {{ '' if not p.tracked else 'ghost' }}">Set</button>
     </form>
-  </div>
-  <div class="panel">
-    <h2 class="section">Match the providers</h2>
-    <p class="muted small" style="margin:-6px 0 16px">CaitlyGen counts at list prices. If the dashboards show a different amount left, set it here.</p>
-    <form method="post" action="/wallet" class="inline-form">
-      <input type="hidden" name="action" value="set">
-      <input class="input" type="number" name="usd" min="0" step="0.01" placeholder="{{ '%.2f' % remaining }}" required>
-      <button class="btn ghost">Set</button>
-    </form>
-  </div>
+    {% if p.tracked %}
+    <details class="more" style="margin-top:10px"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>Add a top-up</summary>
+      <form method="post" action="/wallet" class="inline-form" style="margin-top:10px">
+        <input type="hidden" name="action" value="topup"><input type="hidden" name="pot" value="{{ p.key }}">
+        <input class="input" type="number" name="usd" min="0.01" step="0.01" placeholder="Amount paid on {{ p.label }}" aria-label="{{ p.label }} top-up" required>
+        <button class="btn">Add</button>
+      </form>
+    </details>
+    {% endif %}
+  </article>
+  {% endfor %}
 </div>
+<p class="muted small fade fade-2" style="margin:12px 2px 0">CaitlyGen counts at list prices. If a dashboard shows a different amount left, use <b>Set</b> on that pot.</p>
 
-<div class="grid-2 fade fade-3" style="margin-top:20px">
+<div class="grid-2 fade fade-3" style="margin-top:28px">
   <div class="panel">
     <h2 class="section">Spending</h2>
     {% if charges %}
     <div class="rows">
-      {% for c in charges %}
-      {% set name = {'script':'Script','transcribe':'Voice note','voice':'Voice','avatar':'Lip-sync','research':'Online research','scene':'Scene shot','image':'Image','learn':'Learning','director':'Director'}.get(c.step, c.step) %}
-      <div class="row-item"><a href="{{ '/images' if c.job_id.startswith('image:') else '/jobs/' ~ c.job_id }}">{{ name }}</a><span class="amt">−${{ '%.3f' % c.usd }}</span></div>
+      {% for ch in charges %}
+      {% set name = {'script':'Script','transcribe':'Voice note','voice':'Voice','avatar':'Lip-sync','research':'Online research','scene':'Scene shot','image':'Image','learn':'Learning','director':'Director','music':'Music track','cutout':'AI cut-out'}.get(ch.step, ch.step) %}
+      <div class="row-item"><a href="{{ '/images' if ch.job_id.startswith('image:') else ('/' if ch.job_id.startswith('music:') else '/jobs/' ~ ch.job_id) }}">{{ name }}</a>
+        <span style="display:flex;gap:10px;align-items:center"><span class="pot-tag {{ ch.pot }}">{{ 'fal.ai' if ch.pot == 'fal' else 'Anthropic' }}</span><span class="amt">−${{ '%.3f' % ch.usd }}</span></span></div>
       {% endfor %}
     </div>
     {% else %}<p class="faint" style="margin:0">Nothing spent yet.</p>{% endif %}
@@ -59,7 +73,8 @@
     <h2 class="section">Credit added</h2>
     <div class="rows">
       {% for t in topups %}
-      <div class="row-item"><span>{{ t.note }}</span><span class="amt {{ 'plus' if t.usd >= 0 }}">{{ '+' if t.usd >= 0 else '−' }}${{ '%.2f' % (t.usd|abs) }}</span></div>
+      <div class="row-item"><span>{{ t.note }}</span>
+        <span style="display:flex;gap:10px;align-items:center"><span class="pot-tag {{ t.pot }}">{{ 'fal.ai' if t.pot == 'fal' else 'Anthropic' }}</span><span class="amt {{ 'plus' if t.usd >= 0 }}">{{ '+' if t.usd >= 0 else '−' }}${{ '%.2f' % (t.usd|abs) }}</span></span></div>
       {% else %}<p class="faint" style="margin:0">None yet.</p>{% endfor %}
     </div>
   </div>
@@ -68,7 +83,7 @@
 {% block scripts %}
 <script>
 requestAnimationFrame(() => setTimeout(() => {
-  const f = document.querySelector('.big-ring .fill'); f.style.strokeDashoffset = f.dataset.to;
+  document.querySelectorAll('.pot-ring .fill').forEach(f => { f.style.strokeDashoffset = f.dataset.to; });
 }, 120));
 </script>
 {% endblock %}

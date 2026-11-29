@@ -29,7 +29,7 @@ CaitlyGen is a personal studio for short UGC-style video ads (TikTok, Reels, Sho
 - Script ~$0.10, research ~$0.20, voice ~$0.02 per 30s, lip-sync of your own video $0.20 flat up to 40s, photo animation ~$0.20 per second on camera, AI scene image ~$0.04, music track ~$0.03, AI cut-out ~$0.02 per second, director ~$0.03 per instruction, learning ~$0.04.
 - A 30s video from your own video ≈ $0.35–0.55. From a photo ≈ $4.30 (animation is billed per second) — using a video of yourself is much cheaper and more real.
 - Re-rendering with only edit changes (captions, look, music, stickers, backdrop) is free.
-- Credit page: balance ring, add a top-up after paying fal.ai / Anthropic, "Set balance" to match the providers' dashboards. Emails after every video and at 50%, 25%, 10% left. Nothing paid runs if the balance can't cover it.
+- Credit page has **two pots**, because fal.ai and Anthropic are prepaid separately: **fal.ai** pays for voice, lip-sync, photo animation, images, music and cut-outs; **Anthropic** pays for scripts, research, the Director and learning. Each pot has its own ring, **Set** (match the provider's dashboard) and **Add a top-up**. A pot showing "Not set" is counted but not guarded until you Set it. The top bar shows the pot closest to running out. Emails after every video (both pots) and when a pot drops below 50%, 25%, 10%. Nothing paid runs if its pot can't cover it; the other pot's work carries on. For most people fal.ai runs out first (lip-sync ~$0.20 a video), so it decides how many videos are left.
 - This assistant itself is free (it runs on a free open-source model) and is not charged to the credit.
 
 ## Library
@@ -53,7 +53,7 @@ CaitlyGen is a personal studio for short UGC-style video ads (TikTok, Reels, Sho
 
 ## Troubleshooting
 - **Opening screen**: when the app opens, Umi bounces while CaitlyGen checks the studio, video engine, editing tools, library, script writer, voice and credit, then fades into the app. It shows once per launch (add ?splash=1 to any page to see it again). A ✓ means ready, – means something still to set up (like a missing key), and ! means a part isn't running; then Umi looks worried, says what's wrong, and offers Continue anyway. Ask the person who installed CaitlyGen to restart it if the video engine or editing tools show !.
-- **"would cost ~$X, but only $Y credit is left"**: top up on fal.ai/Anthropic, then record it on the Credit page (or Set balance).
+- **"would cost ~$X, but only $Y of fal.ai (or Anthropic) credit is left"**: top up on that provider, then record it on that pot on the Credit page (or Set it to the dashboard's amount).
 - **Research was skipped**: web search may be disabled for the Anthropic organisation; an admin can enable it in the Anthropic Console. The script is still written from the brief.
 - **A render failed with a model/field error**: the job page shows the provider's message; it usually means a provider changed its inputs — the person who installed CaitlyGen can fix one line in providers/fal.py. Try again after.
 - **Lips look off**: use a front-facing, steady, well-lit clip with the mouth visible; avoid hands over the face.

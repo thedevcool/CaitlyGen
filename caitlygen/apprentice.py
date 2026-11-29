@@ -448,7 +448,7 @@ def _audit(skill: str) -> bool:
 
 
 def _teacher(job_id: str, step: str, price: float, what: str, fn: Callable):
-    costs.check(price, what)
+    costs.check(price, what, "anthropic")
     result = fn()
     costs.charge(job_id, step, price)
     return result
@@ -671,7 +671,7 @@ def research(job_id, brief, products) -> tuple[research_mod.Research, str]:
                 t = e["teacher"]
                 _handled("research", "memory")
                 return research_mod.Research(notes=t["notes"], sources=t["sources"]), "memory"
-    costs.check(settings.prices.research_per_call, "Researching the product")
+    costs.check(settings.prices.research_per_call, "Researching the product", "anthropic")
     try:
         found = research_mod.research_product(brief, products)
     finally:  # web searches are billed even when the step fails part-way

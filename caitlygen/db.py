@@ -74,6 +74,14 @@ with _conn() as _c:
     if "project_id" not in {r[1] for r in _c.execute("PRAGMA table_info(jobs)")}:
         _c.execute("ALTER TABLE jobs ADD COLUMN project_id TEXT NOT NULL DEFAULT ''")  # '' = Unsorted
     _c.execute("CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, created REAL NOT NULL, name TEXT NOT NULL)")
+    # Two pots of prepaid credit: 'fal' (voice, lips, images, music) and 'anthropic' (scripts, research,
+    # Director, learning). Older installs had one shared pot: its top-ups become the fal.ai pot, and
+    # past spending is sorted into the pot that paid for it.
+    if "pot" not in {r[1] for r in _c.execute("PRAGMA table_info(credits)")}:
+        _c.execute("ALTER TABLE credits ADD COLUMN pot TEXT NOT NULL DEFAULT 'fal'")
+    if "pot" not in {r[1] for r in _c.execute("PRAGMA table_info(ledger)")}:
+        _c.execute("ALTER TABLE ledger ADD COLUMN pot TEXT NOT NULL DEFAULT 'fal'")
+        _c.execute("UPDATE ledger SET pot='anthropic' WHERE step IN ('script','research','learn','director')")
 
 
 def _month() -> str:
@@ -129,13 +137,13 @@ def claim_next(status_from: str, status_to: str) -> dict[str, Any] | None:
     return get_job(r["id"])
 
 
-def record_spend(job_id: str, step: str, usd: float) -> None:
+def record_spend(job_id: str, step: str, usd: float, pot: str = "fal") -> None:
     if usd <= 0:
         return
     with _lock, _conn() as c:
         c.execute(
-            "INSERT INTO ledger (at, month, job_id, step, usd) VALUES (?,?,?,?,?)",
-            (time.time(), _month(), job_id, step, usd),
+            "INSERT INTO ledger (at, month, job_id, step, usd, pot) VALUES (?,?,?,?,?,?)",
+            (time.time(), _month(), job_id, step, usd, pot),
         )
         c.execute("UPDATE jobs SET spent_usd = spent_usd + ? WHERE id=?", (usd, job_id))
 
@@ -146,24 +154,30 @@ def month_spend() -> float:
     return float(r["s"])
 
 
-def total_spent() -> float:
+def total_spent(pot: str | None = None) -> float:
     with _conn() as c:
-        return float(c.execute("SELECT COALESCE(SUM(usd),0) s FROM ledger").fetchone()["s"])
+        if pot is None:
+            return float(c.execute("SELECT COALESCE(SUM(usd),0) s FROM ledger").fetchone()["s"])
+        return float(c.execute("SELECT COALESCE(SUM(usd),0) s FROM ledger WHERE pot=?", (pot,)).fetchone()["s"])
 
 
-def total_credit() -> float:
+def total_credit(pot: str | None = None) -> float:
     with _conn() as c:
-        return float(c.execute("SELECT COALESCE(SUM(usd),0) s FROM credits").fetchone()["s"])
+        if pot is None:
+            return float(c.execute("SELECT COALESCE(SUM(usd),0) s FROM credits").fetchone()["s"])
+        return float(c.execute("SELECT COALESCE(SUM(usd),0) s FROM credits WHERE pot=?", (pot,)).fetchone()["s"])
 
 
-def has_credits() -> bool:
+def has_credits(pot: str | None = None) -> bool:
     with _conn() as c:
-        return c.execute("SELECT 1 FROM credits LIMIT 1").fetchone() is not None
+        if pot is None:
+            return c.execute("SELECT 1 FROM credits LIMIT 1").fetchone() is not None
+        return c.execute("SELECT 1 FROM credits WHERE pot=? LIMIT 1", (pot,)).fetchone() is not None
 
 
-def add_credit(usd: float, note: str = "") -> None:
+def add_credit(usd: float, note: str = "", pot: str = "fal") -> None:
     with _lock, _conn() as c:
-        c.execute("INSERT INTO credits (at, usd, note) VALUES (?,?,?)", (time.time(), usd, note))
+        c.execute("INSERT INTO credits (at, usd, note, pot) VALUES (?,?,?,?)", (time.time(), usd, note, pot))
 
 
 def credit_history(limit: int = 20) -> list[dict[str, Any]]:

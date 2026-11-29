@@ -56,13 +56,20 @@ There is no subscription. The AI work is billed by the two providers from prepai
 
 Leave **auto-reload off** on both, so neither can charge you again without you choosing to. When the credit is used up, calls stop. Nothing surprises you.
 
-CaitlyGen keeps a matching **wallet** that starts at $10 (`CG_STARTING_CREDIT_USD`):
+CaitlyGen keeps a matching **wallet with two pots**, one per provider, because you prepay them separately:
 
-- Every paid step comes out of it, at list price, and is listed on the **Credit** page (tap the balance at the top).
-- **You get an email every time it goes down.** One email per finished video says what it cost and what's left ("video ready · $0.35 spent · $9.65 left"). Extra alerts go out when you drop below 50%, 25% and 10%.
-- Nothing paid starts if the balance can't cover it. You get an "out of credit" email instead.
+| Pot | Pays for |
+|---|---|
+| **fal.ai** | voice, lip-sync, photo animation, images, music, AI cut-outs, voice notes |
+| **Anthropic** | scripts, online research, the Director, learning updates |
+
+- Every paid step comes out of the pot that pays for it, at list price, and is listed (tagged by pot) on the **Credit** page (tap the balance at the top). The top bar shows whichever pot is closest to running out.
+- **You get an email every time it goes down.** One email per finished video says what it cost and what's left in both pots. Extra alerts go out when a pot drops below 50%, 25% and 10%.
+- Nothing paid starts if its pot can't cover it ("only $0.20 of fal.ai credit is left"); work paid by the other pot carries on.
 - `CG_MAX_JOB_USD` caps any single video.
-- When you top up again, record it on the Credit page. If the providers' dashboards show a slightly different amount left, use **Set balance** to match them.
+- On first start the fal.ai pot gets `CG_STARTING_CREDIT_FAL` (or `CG_STARTING_CREDIT_USD`, default $10) and the Anthropic pot `CG_STARTING_CREDIT_ANTHROPIC` if set. A pot with no balance set is counted but not enforced, and the Credit page asks you to **Set** it.
+- When you top up, record it on that pot. If a provider's dashboard shows a slightly different amount left, use **Set** on that pot to match it.
+- Upgrading from the single-pot wallet: the old balance becomes the fal.ai pot and past spending is sorted by provider; set the Anthropic pot once.
 
 The wallet is CaitlyGen's own estimate; fal.ai and Anthropic are what actually charge you, and their dashboards are the final word. Prices are list prices as of November 2026 and change. CaitlyGen's figures are in `caitlygen/config.py` (`Prices`), and each can be overridden from `.env`.
 

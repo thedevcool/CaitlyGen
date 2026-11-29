@@ -72,6 +72,9 @@ class Settings:
     data_dir: Path = Path(os.getenv("CG_DATA_DIR", str(ROOT / "data")))
     mock: bool = _bool("CG_MOCK", False)  # True: no paid API calls, local fakes
     starting_credit_usd: float = float(os.getenv("CG_STARTING_CREDIT_USD", "10"))
+    # Per-provider starting credit (optional). Without them, CG_STARTING_CREDIT_USD goes to fal.ai.
+    starting_credit_fal: float | None = float(os.environ["CG_STARTING_CREDIT_FAL"]) if os.getenv("CG_STARTING_CREDIT_FAL") else None
+    starting_credit_anthropic: float = float(os.getenv("CG_STARTING_CREDIT_ANTHROPIC", "0") or 0)
     ffmpeg_threads: int = int(os.getenv("CG_FFMPEG_THREADS", "1"))  # keep low on a shared server
     max_job_usd: float = float(os.getenv("CG_MAX_JOB_USD", "10"))
     max_video_seconds: int = int(os.getenv("CG_MAX_VIDEO_SECONDS", "45"))

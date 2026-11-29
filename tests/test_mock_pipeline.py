@@ -157,7 +157,7 @@ def test_wallet_and_alerts(env, monkeypatch):
     assert round(costs.balance(), 2) == round(start - 8.5, 2)
     with pytest.raises(costs.BudgetExceeded):
         costs.check(5.0, "Rendering")
-    assert any("out of credit" in s for s in sent)
+    assert any("fal.ai credit used up" in s for s in sent)
 
     # Top up and correct the balance from the wallet page.
     assert client.post("/wallet", data={"action": "topup", "usd": "10", "note": "Dec top-up"},
@@ -167,6 +167,29 @@ def test_wallet_and_alerts(env, monkeypatch):
     assert round(costs.balance(), 2) == 7.25
     page = client.get("/wallet")
     assert page.status_code == 200 and "$7.25" in page.text
+
+    # Two pots: Anthropic work comes out of its own pot, never out of fal.ai's.
+    assert costs.pot_of("script") == "anthropic" and costs.pot_of("avatar") == "fal"
+    assert not costs.tracked("anthropic") and "Not set" in page.text
+    costs.check(50.0 if costs.settings.max_job_usd >= 50 else 5.0, "Script", "anthropic")  # unset pot: counted, not blocked
+    costs.charge("job1", "script", 0.10)
+    assert costs.pot_balance("fal") == 7.25 and db.total_spent("anthropic") == pytest.approx(0.10)
+    client.post("/wallet", data={"action": "set", "usd": "100", "pot": "anthropic"})
+    assert costs.tracked("anthropic") and costs.pot_balance("anthropic") == 100
+    sent.clear()
+    costs.charge("job1", "director", 51.0)   # crosses Anthropic's 50%: its own email
+    assert sent and "Anthropic" in sent[0] and costs.pot_balance("fal") == 7.25
+    client.post("/wallet", data={"action": "set", "usd": "3", "pot": "anthropic"})
+    with pytest.raises(costs.BudgetExceeded, match="Anthropic"):
+        costs.check(4.0, "Writing the script", "anthropic")   # Anthropic is short...
+    costs.check(4.0, "Rendering", "fal")                      # ...but fal.ai can still pay for its own work
+    client.post("/wallet", data={"action": "topup", "usd": "51", "pot": "anthropic", "note": "more"})
+    assert costs.pot_balance("anthropic") == pytest.approx(54.0)
+    # The top bar shows the pot closest to running out (fal.ai here), the emails show both.
+    assert costs.balance() == 7.25 and "fal.ai $7.25 of" in costs.balance_text() and "Anthropic $54.00" in costs.balance_text()
+    page = client.get("/wallet").text
+    assert 'id="pot-fal"' in page and 'id="pot-anthropic"' in page and "$54.00" in page
+    assert client.post("/wallet", data={"action": "set", "usd": "1", "pot": "nope"}).status_code == 400
 
 
 def test_budget_guard(env, monkeypatch):
@@ -736,3 +759,24 @@ def test_opening_screen_and_readiness(env):
     page = client.get("/").text
     assert 'id="cg-splash"' in page and "/static/splash.js" in page and "cg-splash-on" in page
     assert "sessionStorage.getItem('cg-booted')" in page  # once per launch, decided before paint
+
+
+def test_old_single_pot_wallet_upgrades(tmp_path):
+    """An install from before the two pots: its credit becomes fal.ai's, past spending is sorted by provider."""
+    import sqlite3
+
+    data = tmp_path / "data"
+    data.mkdir()
+    with sqlite3.connect(data / "caitlygen.sqlite3") as c:
+        c.executescript("""
+            CREATE TABLE credits (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, usd REAL NOT NULL, note TEXT NOT NULL DEFAULT '');
+            CREATE TABLE ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, month TEXT NOT NULL, job_id TEXT NOT NULL,
+                                 step TEXT NOT NULL, usd REAL NOT NULL);
+            INSERT INTO credits (at, usd, note) VALUES (1, 10, 'Starting credit');
+            INSERT INTO ledger (at, month, job_id, step, usd) VALUES (2, '2026-11', 'j', 'script', 0.10), (3, '2026-11', 'j', 'avatar', 0.20);
+        """)
+    code = ("from caitlygen import costs, db; costs.ensure_wallet(); "
+            "print(costs.pot_balance('fal'), costs.tracked('anthropic'), db.total_spent('anthropic'), db.total_credit())")
+    env = {**os.environ, "CG_DATA_DIR": str(data), "CG_MOCK": "1"}
+    out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, check=True).stdout.split()
+    assert out == ["9.8", "False", "0.1", "10.0"]  # fal: 10 - 0.20; Anthropic: spending kept, balance not set yet
