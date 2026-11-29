@@ -53,7 +53,8 @@ def _sticker_line(start: float, end: float, kind: str, text: str, pos: str) -> s
     x = {"tl": 0.2, "tr": 0.8, "bl": 0.2, "br": 0.8, "center": 0.5}[pos] * W
     y = {"tl": 0.24, "tr": 0.24, "bl": 0.62, "br": 0.62, "center": 0.42}[pos] * H
     pop = "\\t(0,140,\\fscx{b}\\fscy{b})\\t(140,260,\\fscx{a}\\fscy{a})"
-    if kind == "badge":
+    if kind == "badge":  # text badges are wide: keep them inside the frame
+        x = {"tl": 0.32, "tr": 0.68, "bl": 0.32, "br": 0.68, "center": 0.5}[pos] * W
         label = _esc(text or "NEW").upper()
         anim = pop.format(a=100, b=112)
         return (f"Dialogue: 2,{_ts(start)},{_ts(end)},Badge,,0,0,0,,{{\\an5\\pos({x:.0f},{y:.0f})\\frz-6"
