@@ -226,7 +226,7 @@ CaitlyGen is built for the phone first:
 
 ## The apprentice: costs that fall as you use it
 
-A small model on your own server learns the paid AI's **text jobs** and takes them over gradually. See it under **Learning → Apprentice**.
+A free model (on your own server, or a free hosted one) learns the paid AI's **text jobs** and takes them over gradually. See it under **Learning → Apprentice**.
 
 | Skill | How it saves | Needs RAM? |
 |---|---|---|
@@ -244,7 +244,17 @@ Scripts are judged by *you*, not by matching the paid model: they reach Trusted 
 
 **What it can't take over:** voice cloning, lip-sync, photo animation, images, music and cut-outs. Those need large video and audio models on a GPU, so they stay on fal.ai. For a video made from your own clip, the apprentice can bring the cost from about $0.55 to about $0.25. Lip-sync ($0.20) and voice (~$0.02) remain.
 
-**Setting up the small model** (optional; memory works without it):
+**Small server? Use the free hosted model** (no RAM or CPU needed). Add to `.env`, then restart:
+```ini
+APPRENTICE_BACKEND=hosted
+```
+It practises on a free model on OpenRouter (DeepSeek by default), using the same `ASSISTANT_API_KEY` as the guide chat. These free models are much bigger than one a small server can run, so it usually earns trust faster. Things to know:
+- **Daily budget**: OpenRouter's free tier allows about 50 requests a day (about 1000 once you've bought $10 of credit there, and the free models still cost nothing). The apprentice uses at most `APPRENTICE_DAILY_LIMIT` (default 35) so the chat keeps some. A video uses roughly 2–6. When the day's budget is used, or the free model says it's busy, the paid AI answers; nothing stalls.
+- **Models**: `APPRENTICE_HOSTED_MODELS` lists free models to try in order. Free model names change over time; if the Apprentice page keeps resting, check the current free ones at openrouter.ai/models (filter by price: free) and update the list.
+- **Privacy**: free providers may keep or train on what they're sent (briefs, scripts, notes). Keep secrets out of briefs.
+- Any OpenAI-compatible API works: set `APPRENTICE_BASE_URL` and `APPRENTICE_API_KEY` to use a different one.
+
+**Setting up the small model on the server** (optional; memory works without it):
 ```bash
 curl -fsSL https://ollama.com/install.sh | sh
 ollama pull qwen2.5:1.5b        # ~1 GB RAM while running; use qwen2.5:0.5b on a 1-2 GB server

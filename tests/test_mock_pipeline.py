@@ -656,3 +656,69 @@ def test_installable_app_and_sign_in(env, monkeypatch):
     client.cookies.clear()
     assert client.get("/library", headers={"accept": "text/html"}, follow_redirects=False).status_code == 303
     monkeypatch.delenv("CG_PASSWORD")
+
+
+def test_hosted_apprentice_budget_and_fallbacks(env, monkeypatch):
+    """The free hosted student: parses messy replies, keeps to its daily budget, rests when rate-limited."""
+    from pydantic import BaseModel
+
+    from caitlygen import apprentice, db
+
+    class Out(BaseModel):
+        reply: str
+        n: int
+
+    monkeypatch.setattr(apprentice, "BACKEND", "hosted")
+    monkeypatch.setattr(apprentice, "HOSTED_KEY", "sk-or-test")
+    monkeypatch.setattr(apprentice, "HOSTED_MODELS", ["first/model:free", "second/model:free"])
+    monkeypatch.setattr(apprentice, "DAILY_LIMIT", 3)
+    apprentice._cool.update(until=0.0, why="")
+    db.set_kv("apprentice_hosted_usage", {})
+    calls = []
+
+    class R:
+        def __init__(self, code, content=""):
+            self.status_code, self.text = code, content
+            self._body = {"choices": [{"message": {"content": content}}]}
+
+        def json(self):
+            return self._body
+
+    answers = []
+    monkeypatch.setattr(apprentice.httpx, "post", lambda url, **kw: (calls.append(kw["json"]["model"]), answers.pop(0))[1])
+
+    assert apprentice._hosted_status()["ok"] and apprentice._hosted_status()["used"] == 0
+    # A retired model (404) falls through to the next; reasoning and code fences are stripped.
+    answers[:] = [R(404, "no such model"), R(200, '<think>hmm {"x":1}</think>Sure!\n```json\n{"reply": "ok", "n": 2}\n```')]
+    out = apprentice._ask_hosted("sys", "user", Out)
+    assert out == Out(reply="ok", n=2) and calls == ["first/model:free", "second/model:free"]
+    assert apprentice.hosted_used_today() == 2
+    # A reply that doesn't fit the schema: no retry (keeps the budget), the paid answer is used.
+    answers[:] = [R(200, "I can't do that.")]
+    assert apprentice._ask_hosted("sys", "user", Out) is None
+    # Budget used up: it rests until tomorrow and makes no more requests.
+    st = apprentice._hosted_status()
+    assert not st["ok"] and "until tomorrow" in st["reason"] and st["used"] == 3
+    assert apprentice._ask_hosted("sys", "user", Out) is None and len(calls) == 3
+    # A new day resets it; "too many requests" makes it rest for a while.
+    db.set_kv("apprentice_hosted_usage", {"day": "2000-01-01", "count": 99})
+    answers[:] = [R(429, "rate limited")]
+    assert apprentice._ask_hosted("sys", "user", Out) is None
+    st = apprentice._hosted_status()
+    assert not st["ok"] and "too many requests" in st["reason"]
+    apprentice._cool.update(until=0.0, why="")
+    # No key: says how to fix it.
+    monkeypatch.setattr(apprentice, "HOSTED_KEY", "")
+    assert "ASSISTANT_API_KEY" in apprentice._hosted_status()["reason"]
+    db.set_kv("apprentice_hosted_usage", {})
+
+
+def test_apprentice_page_shows_hosted_status(env, monkeypatch):
+    tmp, client, worker = env
+    from caitlygen import apprentice
+
+    monkeypatch.setattr(apprentice, "model_status", lambda: {"ok": True, "reason": "Ready. Free hosted model, 30 of 35 requests left today.",
+                                                              "model": "deepseek/deepseek-chat-v3-0324:free", "free_mb": 900,
+                                                              "backend": "hosted", "used": 5, "limit": 35})
+    page = client.get("/apprentice").text
+    assert "free hosted model" in page and "5 of 35 free requests used today" in page and "No RAM used" in page

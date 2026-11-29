@@ -6,7 +6,7 @@
   <div>
     <p class="eyebrow"><a href="/learning" class="crumb">Learning</a> / Apprentice</p>
     <h1 class="display">It learns the job,<br><em>then does it for free.</em></h1>
-    <p class="lede">A small model on your own server watches the paid AI, practises the same tasks, and takes them over one at a time as it proves itself. The paid AI keeps checking its work, less and less as it earns trust.</p>
+    <p class="lede">A free model (on your server, or a free hosted one) watches the paid AI, practises the same tasks, and takes them over one at a time as it proves itself. The paid AI keeps checking its work, less and less as it earns trust.</p>
   </div>
   <div class="learn-stats">
     <div><b>${{ '%.2f' % saved }}</b><span>saved so far</span></div>
@@ -16,6 +16,20 @@
 
 <div class="panel fade fade-2 app-status {{ 'ok' if status.ok else 'rest' }}">
   <span class="dot"></span>
+  {% if status.backend == 'hosted' %}
+  <div><b>{{ 'Apprentice is ready · free hosted model' if status.ok else 'Resting · memory still works' }}</b>
+    <small>{{ status.reason }} Model: {{ status.model }}. No RAM used on your server.</small>
+    {% if status.limit %}<div class="bar-track" style="margin-top:10px" aria-label="Free requests used today"><i style="width:{{ [100, (status.used * 100 / status.limit) | round | int] | min }}%"></i></div>
+    <small class="faint">{{ status.used }} of {{ status.limit }} free requests used today · resets at midnight UTC</small>{% endif %}</div>
+  <details class="more"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>How the free hosted model works</summary>
+    <div class="inner muted small" style="line-height:1.7">
+      The apprentice practises on a free model on OpenRouter (the same key as the guide chat), so your server needs no extra memory.
+      It keeps to <b>{{ status.limit }}</b> requests a day (<code>APPRENTICE_DAILY_LIMIT</code>) so the chat still has some left; OpenRouter's free tier allows about 50 a day,
+      or about 1000 once you've added $10 of credit there. If the free model is busy or the day's budget is used, the paid AI simply answers.
+      Free providers may keep what you send them, so keep secrets out of your briefs. To use a small model on this server instead, remove <code>APPRENTICE_BACKEND</code> from <code>.env</code> and install Ollama.
+    </div>
+  </details>
+  {% else %}
   <div><b>{{ 'Apprentice is ready' if status.ok else 'Running on memory only' }}</b>
     <small>{{ status.reason }} Model: {{ status.model }} · {{ status.free_mb }} MB RAM free now.</small></div>
   <details class="more"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>Set up the small model</summary>
@@ -25,8 +39,10 @@
 ollama pull {{ recommended }}</pre>
       Suggested for this server's memory: <b>{{ recommended }}</b>. Set <code>APPRENTICE_MODEL={{ recommended }}</code> in <code>.env</code> if it differs from {{ model }}, then restart CaitlyGen.
       It only runs when at least {{ min_free }} MB is free and unloads after about 90 seconds, so other apps on the server get their memory back.
+      <br>Small server? Set <code>APPRENTICE_BACKEND=hosted</code> instead to practise on a free online model with no RAM at all.
     </div>
   </details>
+  {% endif %}
 </div>
 
 <div class="skills fade fade-3">

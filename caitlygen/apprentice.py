@@ -15,8 +15,12 @@ Two things cost no RAM at all and save money from day one:
     it has seen before (edit-only ones) are replayed exactly as the teacher did them.
   * the dataset of teacher examples it keeps, which is also exportable for fine-tuning.
 
-The local model runs through Ollama, only when the server has enough free RAM, and unloads
-itself shortly after use so other apps on the server keep their memory.
+The student runs in one of two places (APPRENTICE_BACKEND):
+  ollama   a small model on this server, only when there's enough free RAM; it unloads itself
+           shortly after use so other apps on the server keep their memory.
+  hosted   a free model on OpenRouter (or any OpenAI-compatible API): no RAM or CPU on the
+           server. It shares the guide chatbot's key, and keeps to a daily request budget so the
+           free tier isn't used up (some requests are left for the chatbot).
 """
 from __future__ import annotations
 
@@ -46,6 +50,18 @@ OLLAMA_URL = os.getenv("APPRENTICE_OLLAMA_URL", "http://127.0.0.1:11434").rstrip
 MODEL = os.getenv("APPRENTICE_MODEL", "qwen2.5:1.5b")
 MIN_FREE_MB = int(os.getenv("APPRENTICE_MIN_FREE_MB", "1500"))
 KEEP_ALIVE = os.getenv("APPRENTICE_KEEP_ALIVE", "90s")  # unload soon after use: RAM goes back to the server
+
+# Hosted student (free model on OpenRouter by default): no RAM needed on the server.
+BACKEND = "hosted" if os.getenv("APPRENTICE_BACKEND", "ollama").strip().lower() in ("hosted", "openrouter", "online") else "ollama"
+HOSTED_URL = os.getenv("APPRENTICE_BASE_URL", os.getenv("ASSISTANT_BASE_URL", "https://openrouter.ai/api/v1")).rstrip("/")
+HOSTED_KEY = os.getenv("APPRENTICE_API_KEY", os.getenv("ASSISTANT_API_KEY", ""))
+HOSTED_MODELS = [m.strip() for m in os.getenv(
+    "APPRENTICE_HOSTED_MODELS", "deepseek/deepseek-chat-v3-0324:free,deepseek/deepseek-r1-0528:free").split(",") if m.strip()]
+# OpenRouter's free tier allows about 50 requests a day (about 1000 once you've bought $10 of credit);
+# the apprentice keeps to this many so the guide chatbot still has some left.
+DAILY_LIMIT = int(os.getenv("APPRENTICE_DAILY_LIMIT", "35"))
+if BACKEND == "hosted":
+    MODEL = HOSTED_MODELS[0] if HOSTED_MODELS else "none"
 
 SKILLS: dict[str, dict[str, Any]] = {
     "research": {"label": "Product research", "what": "Reuses what it already found about a product.",
@@ -263,10 +279,44 @@ def free_ram_mb() -> int:
     return 0
 
 
+def _day() -> str:
+    return time.strftime("%Y-%m-%d", time.gmtime())
+
+
+def hosted_used_today() -> int:
+    u = db.get_kv("apprentice_hosted_usage") or {}
+    return int(u.get("count", 0)) if u.get("day") == _day() else 0
+
+
+def _count_hosted_request() -> None:
+    db.set_kv("apprentice_hosted_usage", {"day": _day(), "count": hosted_used_today() + 1})
+
+
+_cool = {"until": 0.0, "why": ""}  # after a "too many requests" answer, rest for a while
+
+
+def _hosted_status() -> dict:
+    used = hosted_used_today()
+    base = {"model": MODEL, "free_mb": free_ram_mb(), "backend": "hosted", "used": used, "limit": DAILY_LIMIT}
+    if not HOSTED_KEY and "localhost" not in HOSTED_URL and "127.0.0.1" not in HOSTED_URL:
+        return {**base, "ok": False, "reason": "Add ASSISTANT_API_KEY (a free OpenRouter key) to .env and restart, so it can use the free model."}
+    if not HOSTED_MODELS:
+        return {**base, "ok": False, "reason": "No model listed in APPRENTICE_HOSTED_MODELS."}
+    if used >= DAILY_LIMIT:
+        return {**base, "ok": False, "reason": f"Used today's {DAILY_LIMIT} free requests, so it's resting until tomorrow (UTC). The paid AI covers until then."}
+    if time.time() < _cool["until"]:
+        mins = max(1, int((_cool["until"] - time.time()) / 60) + 1)
+        return {**base, "ok": False, "reason": f"{_cool['why']} Resting for about {mins} min."}
+    return {**base, "ok": True, "reason": f"Ready. Free hosted model, {DAILY_LIMIT - used} of {DAILY_LIMIT} requests left today."}
+
+
 def model_status() -> dict:
-    """Is the small model usable right now? (cached for 30s)"""
+    """Is the student usable right now? (the local probe is cached for 30s)"""
     if settings.mock:
-        return {"ok": True, "reason": "Test mode: a stand-in apprentice is used.", "model": "test", "free_mb": free_ram_mb()}
+        return {"ok": True, "reason": "Test mode: a stand-in apprentice is used.", "model": "test", "free_mb": free_ram_mb(),
+                "backend": BACKEND, "used": 0, "limit": DAILY_LIMIT}
+    if BACKEND == "hosted":
+        return _hosted_status()
     now = time.time()
     if now - _probe["at"] > 30:
         try:
@@ -276,13 +326,14 @@ def model_status() -> dict:
             _probe.update(ok=False, models=[])
         _probe["at"] = now
     free = free_ram_mb()
+    base = {"model": MODEL, "free_mb": free, "backend": "ollama"}
     if not _probe["ok"]:
-        return {"ok": False, "reason": "Ollama isn't running, so only memory is used (no RAM needed).", "model": MODEL, "free_mb": free}
+        return {**base, "ok": False, "reason": "Ollama isn't running, so only memory is used (no RAM needed)."}
     if not any(m == MODEL or m.split(":")[0] == MODEL and ":" not in MODEL for m in _probe["models"]):
-        return {"ok": False, "reason": f"The model {MODEL} isn't downloaded yet (ollama pull {MODEL}).", "model": MODEL, "free_mb": free}
+        return {**base, "ok": False, "reason": f"The model {MODEL} isn't downloaded yet (ollama pull {MODEL})."}
     if free < MIN_FREE_MB:
-        return {"ok": False, "reason": f"Only {free} MB RAM free; it needs {MIN_FREE_MB} MB, so it's resting.", "model": MODEL, "free_mb": free}
-    return {"ok": True, "reason": "Ready.", "model": MODEL, "free_mb": free}
+        return {**base, "ok": False, "reason": f"Only {free} MB RAM free; it needs {MIN_FREE_MB} MB, so it's resting."}
+    return {**base, "ok": True, "reason": "Ready."}
 
 
 def recommended_model() -> str:
@@ -298,9 +349,59 @@ def recommended_model() -> str:
     return "qwen2.5:0.5b"
 
 
+def _json_from(text: str) -> str:
+    """The JSON object in a model reply: drops <think> reasoning, code fences and chatter around it."""
+    text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S)
+    if "<think>" in text:  # reasoning cut off before it closed
+        text = text.split("<think>", 1)[0]
+    start, end = text.find("{"), text.rfind("}")
+    return text[start:end + 1] if 0 <= start < end else text.strip()
+
+
+def _ask_hosted(system: str, user: str, schema: type[BaseModel]) -> BaseModel | None:
+    headers = {"Content-Type": "application/json"}
+    if HOSTED_KEY:
+        headers["Authorization"] = f"Bearer {HOSTED_KEY}"
+    if "openrouter.ai" in HOSTED_URL:
+        headers["X-Title"] = "CaitlyGen apprentice"
+    system = (f"{system}\n\nReply with ONLY one JSON object (no markdown, no explanations) that matches this JSON Schema:\n"
+              f"{json.dumps(schema.model_json_schema())}")
+    for model in HOSTED_MODELS:
+        if hosted_used_today() >= DAILY_LIMIT:
+            return None
+        _count_hosted_request()
+        try:
+            r = httpx.post(f"{HOSTED_URL}/chat/completions", headers=headers, timeout=httpx.Timeout(150, connect=15), json={
+                "model": model, "temperature": 0.2, "max_tokens": 6000,
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]})
+        except httpx.HTTPError as e:
+            log.info("Hosted apprentice %s unreachable: %s", model, str(e)[:200])
+            continue
+        if r.status_code == 429:
+            _cool.update(until=time.time() + 15 * 60, why="The free model said 'too many requests'.")
+            log.info("Hosted apprentice rate-limited: %s", r.text[:200])
+            return None
+        if r.status_code in (401, 402, 403):
+            _cool.update(until=time.time() + 60 * 60, why=f"The free model refused the key ({r.status_code}); check ASSISTANT_API_KEY.")
+            log.warning("Hosted apprentice refused (%s): %s", r.status_code, r.text[:200])
+            return None
+        if r.status_code != 200:  # model retired, overloaded, ...: try the next one
+            log.info("Hosted apprentice %s answered %s: %s", model, r.status_code, r.text[:200])
+            continue
+        try:
+            msg = r.json()["choices"][0]["message"]
+            return schema.model_validate_json(_json_from(msg.get("content") or ""))
+        except (ValidationError, KeyError, IndexError, ValueError, TypeError) as e:
+            log.info("Hosted apprentice answer unusable (%s): %s", model, str(e)[:200])
+            return None  # don't spend more of the day's budget on this task: the paid answer is used
+    return None
+
+
 def _ask_student(system: str, user: str, schema: type[BaseModel]) -> BaseModel | None:
     if not model_status()["ok"]:
         return None
+    if BACKEND == "hosted":
+        return _ask_hosted(system, user, schema)
     try:
         r = httpx.post(f"{OLLAMA_URL}/api/chat", timeout=180, json={
             "model": MODEL, "stream": False, "keep_alive": KEEP_ALIVE, "format": schema.model_json_schema(),
