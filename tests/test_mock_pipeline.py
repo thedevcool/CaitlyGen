@@ -1259,3 +1259,23 @@ def test_preview_before_rendering_is_clear(env):
     assert f'/media/{jid}/clip' in page and "not rendered yet" in page and "Script ready" in page and "data-goto-tab" in page
     clip = client.get(f"/media/{jid}/clip")
     assert clip.status_code == 200 and len(clip.content) > 1000
+
+
+def test_birthday_gift(env):
+    _, client, _ = env
+    from caitlygen import app as app_module
+
+    off = client.get("/").text
+    assert "gift.js" not in off  # nothing unless CG_GIFT_TO is set
+    gift = app_module.TEMPLATES.env.globals["gift"]
+    old = dict(gift)
+    try:
+        gift.update({"to": "Oméa", "from": "M", "message": "Line one.\nLine <two>"})
+        page = client.get("/").text
+        assert "/static/gift.js" in page and "window.CG_GIFT" in page
+        assert "<two>" not in page  # the message goes in as JSON, not raw HTML
+        assert client.get("/static/gift.js").status_code == 200
+        login = app_module.TEMPLATES.get_template("login.html").render(next="/", error="", gift=gift)
+        assert "Hi, Oméa" in login
+    finally:
+        gift.clear(); gift.update(old)

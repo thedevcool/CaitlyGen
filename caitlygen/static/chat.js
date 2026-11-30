@@ -4,6 +4,7 @@
   const load = () => { try { return JSON.parse(localStorage.getItem(HKEY)) || []; } catch (e) { return []; } };
   const save = h => { try { localStorage.setItem(HKEY, JSON.stringify(h.slice(-30))); } catch (e) {} };
   let history = load(), busy = false;
+  const queue = [];  // messages sent while Umi is still answering: they wait their turn
 
   const esc = t => t.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function md(text) {  // tiny, safe markdown: bold, inline code, relative links, lists, paragraphs
@@ -128,12 +129,19 @@
     return card;
   }
 
-  async function send(text) {
+  async function send(text, queued) {
     text = (text || '').trim();
-    if (!text || busy) return;
-    busy = true; input.value = ''; input.style.height = 'auto'; sugs.innerHTML = '';
+    if (!text) return;
+    if (!queued) { input.value = ''; input.style.height = 'auto'; sugs.innerHTML = ''; }
+    if (busy && !queued) {  // Umi is mid-answer: show it now, send it as soon as she's done
+      const q = bubble('me queued', `<p>${esc(text)}</p><small class="cg-queued">Queued · sends when Umi finishes</small>`);
+      queue.push({ text, el: q });
+      return;
+    }
+    busy = true;
     history.push({ role: 'user', content: text }); save(history);
-    bubble('me', `<p>${esc(text)}</p>`);
+    if (queued) { queued.classList.remove('queued'); const t = queued.querySelector('.cg-queued'); if (t) t.remove(); msgs.appendChild(queued); }
+    else bubble('me', `<p>${esc(text)}</p>`);
     const el = bubble('bot pending', `<details class="cg-think" hidden><summary>Thinking…</summary><div></div></details><div class="cg-ans"><span class="cg-dots"><i></i><i></i><i></i></span></div>`);
     const think = el.querySelector('.cg-think'), thinkBody = think.querySelector('div'), ans = el.querySelector('.cg-ans');
     let answer = '', reasoning = '', t0 = Date.now(), failed = false;
@@ -164,5 +172,7 @@
     else if (!failed) ans.innerHTML = '<p class="cg-err">No answer came back. Try rephrasing.</p>';
     if (failed) { history.pop(); save(history); }
     busy = false;
+    const next = queue.shift();
+    if (next) send(next.text, next.el);
   }
 })();

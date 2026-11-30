@@ -192,7 +192,7 @@
   };
 
   // wait for the opening screen (if any) to finish before the tour starts
-  addEventListener('load', () => (window.cgReady || Promise.resolve()).then(() => {
+  addEventListener('load', () => (window.cgReady || Promise.resolve()).then(() => window.cgGiftDoneP).then(() => {
     const btn = $('#cg-tour'); if (btn) btn.onclick = () => (window.CaitlyIntro ? window.CaitlyIntro.menu(btn) : window.CaitlyTour.start());
     const params = new URLSearchParams(location.search);
     const saved = store.get(KEY);

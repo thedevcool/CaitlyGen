@@ -12,8 +12,10 @@
 <main class="wrap" style="display:grid;place-items:center;min-height:86vh">
   <form method="post" action="/login" class="panel fade login">
     <div class="umi wave" style="width:84px;height:84px" aria-hidden="true"><div class="umi-body"><i class="eye l"></i><i class="eye r"></i><i class="blush l"></i><i class="blush r"></i><i class="mouth"></i></div><i class="arm"></i></div>
-    <h1 class="title">Welcome back</h1>
-    <p class="muted" style="margin:0">It's Umi! Enter your CaitlyGen password. You'll stay signed in on this device.</p>
+    {% if gift.to %}<h1 class="title">Hi, {{ gift.to }} <span aria-hidden="true">🎁</span></h1>
+    <p class="muted" style="margin:0">It's Umi! Someone made you something for your birthday. Enter the password you were given to open it. You'll stay signed in on this device.</p>
+    {% else %}<h1 class="title">Welcome back</h1>
+    <p class="muted" style="margin:0">It's Umi! Enter your CaitlyGen password. You'll stay signed in on this device.</p>{% endif %}
     {% if error %}<p class="note" style="margin:0">That password didn't match. Try again.</p>{% endif %}
     <input type="hidden" name="next" value="{{ next }}">
     <input class="input" type="password" name="password" placeholder="Password" autocomplete="current-password" autofocus required>

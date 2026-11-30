@@ -330,6 +330,18 @@ By default it uses `deepseek/deepseek-r1-0528:free` (a reasoning model) and fall
 
 What you type in the Guide is sent to the model provider you choose. Free endpoints may log prompts, so don't paste passwords or keys into it.
 
+## Giving it as a gift
+
+Set these in `.env` and restart, and the first time the app opens it shows a wrapped present with her name on the tag. A tap unwraps it: confetti, Umi pops out, a music-box Happy Birthday plays (made in the browser, with a mute button), and your card appears. **Open my studio** leads into the feature intro. The sign-in page greets her by name too.
+
+```
+CG_GIFT_TO=Oméa
+CG_GIFT_FROM=Your name
+CG_GIFT_MESSAGE="First line of your message.\nSecond line.\nThird line."
+```
+
+It shows once per device; she can replay it from **?** → **🎁 Birthday surprise**, or `/?gift=1`. Leave `CG_GIFT_TO` blank to turn it off.
+
 ## Running it on a small server (next to other apps)
 
 CaitlyGen is light: one Python process, a SQLite file and a `data/` folder. The heavy AI runs on fal.ai. Your server only does the editing with ffmpeg, about a minute of CPU per 30s video, one video at a time.

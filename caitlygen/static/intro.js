@@ -140,7 +140,8 @@
     m.id = 'cg-help-menu';
     m.setAttribute('role', 'menu');
     m.innerHTML = `<button type="button" role="menuitem" data-a="intro"><b>✦ Watch the intro</b><small>What CaitlyGen can do, in a few swipes</small></button>
-      <button type="button" role="menuitem" data-a="tour"><b>? Tour with Umi</b><small>Step by step, on this page</small></button>`;
+      <button type="button" role="menuitem" data-a="tour"><b>? Tour with Umi</b><small>Step by step, on this page</small></button>`
+      + (window.CaitlyGift ? `<button type="button" role="menuitem" data-a="gift"><b>🎁 Birthday surprise</b><small>Open your gift again</small></button>` : '');
     document.body.appendChild(m);
     const r = anchor.getBoundingClientRect();
     m.style.top = `${r.bottom + 8}px`;
@@ -151,13 +152,14 @@
     addEventListener('pointerdown', away, true);
     m.addEventListener('keydown', e => { if (e.key === 'Escape') { bye(); anchor.focus(); } });
     m.querySelector('[data-a=intro]').onclick = () => { bye(); open(0); };
+    const g = m.querySelector('[data-a=gift]'); if (g) g.onclick = () => { bye(); window.CaitlyGift.open(); };
     m.querySelector('[data-a=tour]').onclick = () => { bye(); window.CaitlyTour && window.CaitlyTour.start(); };
     m.querySelector('button').focus({ preventScroll: true });
   }
 
   window.CaitlyIntro = { open, close, menu, willShow: () => !!window.cgIntroWillShow };
 
-  addEventListener('load', () => (window.cgReady || Promise.resolve()).then(() => {
-    if (window.cgIntroWillShow) setTimeout(() => open(0), 250);
+  addEventListener('load', () => (window.cgReady || Promise.resolve()).then(() => window.cgGiftDoneP).then(() => {
+    if (window.cgIntroWillShow) setTimeout(() => open(0), 450);
   }));
 })();

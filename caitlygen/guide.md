@@ -57,6 +57,10 @@ CaitlyGen is a personal studio for short UGC-style video ads (TikTok, Reels, Sho
 - Instagram needs a Professional (Business) account; Facebook posts go to a Page, not a personal profile; TikTok drafts can't carry a caption (that's TikTok's rule), so paste it.
 - Posting problems show next to each platform in plain words; the usual fix is **Reconnect** on the Socials page.
 
+## Birthday gift
+- If the studio was given as a gift, a wrapped present opens the first time the app starts: tap it to unwrap, then **Open my studio**. The ♪ button turns the music off.
+- To see it again: tap **?** in the top bar → **🎁 Birthday surprise** (or open [/?gift=1](/?gift=1)).
+
 ## Phone (install as an app)
 - Tap **Install** in the top bar (or [open the install guide](/?install=1)) and Umi shows the right steps for the device it detects.
 - iPhone/iPad in Safari: tap Share (square with an arrow; on iPhone in the bottom bar, or tap ⋯ first), scroll, tap **Add to Home Screen**, then **Add**. In Chrome/Edge/Firefox on iOS: Share in the address bar or menu → Add to Home Screen (if it's missing, open the page in Safari).

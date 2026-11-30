@@ -89,6 +89,10 @@ class Settings:
     smtp_password: str = os.getenv("SMTP_PASSWORD", "")
     notify_email: str = os.getenv("CG_NOTIFY_EMAIL", "")
     email_on_script_ready: bool = _bool("CG_EMAIL_ON_SCRIPT", True)
+    # A birthday gift reveal the first time the app opens (blank CG_GIFT_TO turns it off). Write \n for a new line.
+    gift_to: str = os.getenv("CG_GIFT_TO", "")
+    gift_from: str = os.getenv("CG_GIFT_FROM", "")
+    gift_message: str = os.getenv("CG_GIFT_MESSAGE", "").replace("\\n", "\n")
     models: Models = field(default_factory=Models)
     prices: Prices = field(default_factory=Prices)
 
