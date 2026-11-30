@@ -330,6 +330,10 @@ By default it uses `deepseek/deepseek-r1-0528:free` (a reasoning model) and fall
 
 What you type in the Guide is sent to the model provider you choose. Free endpoints may log prompts, so don't paste passwords or keys into it.
 
+## Umi Pop: a game while it renders
+
+On the rendering screen, **▶ Play Umi Pop while you wait** opens a small match-3 game (written for CaitlyGen, no outside code, no ads). Swap neighbours to line up 3 of a kind; 4 in a line clears the row or column, 5 clears every tile of that kind. It shows the render's progress at the top, and when the video is done a **Your video is ready → Watch it** bar appears instead of the page reloading under her. Best score is kept on the device.
+
 ## Giving it as a gift
 
 It's built in for Oméa, so nothing needs setting: the first time the app opens it shows a wrapped present with her name on the tag. A tap unwraps it: confetti, Umi pops out, a music-box Happy Birthday plays (made in the browser, with a mute button), and your card appears. **Open my studio** leads into the feature intro. The sign-in page greets her by name too.

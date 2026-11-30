@@ -3,7 +3,8 @@
 CaitlyGen is a personal studio for short UGC-style video ads (TikTok, Reels, Shorts). You give it yourself (a video or photo), your product photos and a rough idea; it writes a script you can edit, makes the voice and lip-sync, edits the video with captions, effects and music, and emails you when it's done.
 
 ## Pages
-- **Studio** (/): start a new video.
+- **Studio** (/): start a new video. Ideas Umi sent from Umi AI wait at the top (**Umi sent you N new ideas**) until you open them.
+- **Socials** (/socials): connect TikTok, Instagram and Facebook for posting.
 - **Library** (/library): projects; each project page lists its videos with every version and scene.
 - **Images** (/images): make presenter photos, product scenes, studio clean-ups; gallery.
 - **Learning** (/learning): the playbook CaitlyGen learned from your edits and results.
@@ -23,7 +24,9 @@ CaitlyGen is a personal studio for short UGC-style video ads (TikTok, Reels, Sho
    - **Edit**: caption style (Bold pop, Karaoke, Clean, Boxed, Off) and position, look (colour grade), pace, hook title, end card, punch-in zooms, flash cuts, progress bar, background (green/blue screen, AI cut-out) and music (library, generate a royalty-free track by mood, or upload your own).
    - **Director**: type plain instructions ("punchier hook, 20 seconds, karaoke captions, then render") and it changes the script and edit for you (~$0.03 each).
    - The bottom bar shows the length and the cost to render, or "free re-export" when only edit settings changed.
-7. Tap **Render video**. Progress shows Script → Voice → Lips → Edit → Ready. You can close the page; an email arrives when it's done.
+   - After **Write the script**, the page shows **✦ Script ready**: the video isn't made yet. The preview shows your clip or photo labelled "not rendered yet" (tap it to play your clip); **Check the script** takes you to the script.
+7. Tap **Render video**. Progress shows Script → Voice → Lips → Edit → Ready. You can close the page; an email arrives when it's done. Once it's rendered you can still change anything and render again: edit-only changes (captions, look, music, stickers, backdrop) re-export free; changed words cost the voice and lips again.
+   - **Umi Pop** while you wait: on the rendering screen tap **▶ Play Umi Pop while you wait** for a little match-3 game. Swap two neighbouring tiles to line up 3 of a kind (tap one then its neighbour, or swipe); 4 in a line clears the whole row or column, 5 clears every tile of that kind. No lives, no timer; your best score is kept on the device; ♪ turns the sound off. The top of the game shows how the render is going, and when the video is done a **Your video is ready → Watch it** bar appears. ✕ goes back to the video page any time.
 8. **Download** it, then rate it (👍/👎 + note) and later add views/likes/sales so CaitlyGen learns what works.
 
 ## Costs (prepaid credit, no subscription)
@@ -32,6 +35,7 @@ CaitlyGen is a personal studio for short UGC-style video ads (TikTok, Reels, Sho
 - Re-rendering with only edit changes (captions, look, music, stickers, backdrop) is free.
 - Credit page has **two pots**, because fal.ai and Anthropic are prepaid separately: **fal.ai** pays for voice, lip-sync, photo animation, images, music and cut-outs; **Anthropic** pays for scripts, research, the Director and learning. Each pot has its own ring, **Set** (match the provider's dashboard) and **Add a top-up**. A pot showing "Not set" is counted but not guarded until you Set it. The top bar shows the pot closest to running out. Emails after every video (both pots) and when a pot drops below 50%, 25%, 10%. Nothing paid runs if its pot can't cover it; the other pot's work carries on. For most people fal.ai runs out first (lip-sync ~$0.20 a video), so it decides how many videos are left.
 - **The chat (Umi)**: when an Anthropic key is set and the Anthropic pot has credit, Umi runs on Claude: it can look up your videos and drafts (including the plan you made with Umi in Umi AI), projects, playbook and credit, and can propose things to make, like a presenter for a draft. A proposal shows as a card with the prompt and its cost; nothing is made or charged until you tap **Make it**, and **Use for the draft** puts the new presenter on the draft. Each chat message costs a few cents from the Anthropic pot (shown as "Umi chat" on the Credit page). When that pot is empty, the free open-source model answers instead, and it can't look up your videos.
+- You can keep typing while Umi answers: a message sent mid-answer shows as **Queued** and goes out by itself as soon as she finishes.
 
 ## Library
 - Every render is kept as a version (v1, v2…): play, download, delete. Deleting the newest makes the previous one the main video.
@@ -57,10 +61,6 @@ CaitlyGen is a personal studio for short UGC-style video ads (TikTok, Reels, Sho
 - Instagram needs a Professional (Business) account; Facebook posts go to a Page, not a personal profile; TikTok drafts can't carry a caption (that's TikTok's rule), so paste it.
 - Posting problems show next to each platform in plain words; the usual fix is **Reconnect** on the Socials page.
 
-## Birthday gift
-- If the studio was given as a gift, a wrapped present opens the first time the app starts: tap it to unwrap, then **Open my studio**. The ♪ button turns the music off.
-- To see it again: tap **?** in the top bar → **🎁 Birthday surprise** (or open [/?gift=1](/?gift=1)).
-
 ## Phone (install as an app)
 - Tap **Install** in the top bar (or [open the install guide](/?install=1)) and Umi shows the right steps for the device it detects.
 - iPhone/iPad in Safari: tap Share (square with an arrow; on iPhone in the bottom bar, or tap ⋯ first), scroll, tap **Add to Home Screen**, then **Add**. In Chrome/Edge/Firefox on iOS: Share in the address bar or menu → Add to Home Screen (if it's missing, open the page in Safari).
@@ -69,6 +69,9 @@ CaitlyGen is a personal studio for short UGC-style video ads (TikTok, Reels, Sho
 - Once installed it opens full screen and stays signed in. If a password is set, you sign in once per device on the sign-in page.
 
 ## Troubleshooting
+- **Tapping a link seems to do nothing**: a thin bar at the very top shows the page is loading; some pages (a video with many versions) take a few seconds.
+- **"You're in a browser window, not the CaitlyGen app"**: on iPhone, links from other apps (like Umi AI) open in a browser window, not the installed app; that's an iPhone rule. Open **CaitlyGen** from the Home Screen instead: Umi's ideas wait on the Studio page.
+- **Why did one video cost about $4?** It was made from a photo: animating a photo is billed per second (~$0.20/s, so ~$4 for 30s). A video of yourself is lip-synced for $0.20 flat up to 40s.
 - **Opening screen**: when the app opens, Umi bounces while CaitlyGen checks the studio, video engine, editing tools, library, script writer, voice and credit, then fades into the app. It shows once per launch (add ?splash=1 to any page to see it again). A ✓ means ready, – means something still to set up (like a missing key), and ! means a part isn't running; then Umi looks worried, says what's wrong, and offers Continue anyway. Ask the person who installed CaitlyGen to restart it if the video engine or editing tools show !.
 - **Guide chat says OpenRouter refused the key**: make a new free key at openrouter.ai/keys, put it in ASSISTANT_API_KEY in the server's .env, restart.
 - **Guide chat mentions privacy settings**: on openrouter.ai, Settings → Privacy, allow free models, then ask again.

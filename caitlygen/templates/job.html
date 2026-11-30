@@ -29,6 +29,7 @@
           <div>
             <div class="spinner"></div>
             <p id="stage-label">{{ 'Writing your script' if writing else 'In the edit' }}</p>
+            <button type="button" class="btn sm ghost play-wait" onclick="window.CaitlyGame && CaitlyGame.open()">▶ Play Umi Pop while you wait</button>
           </div>
         </div>
         {% endif %}
@@ -318,6 +319,7 @@
 
 {% block scripts %}
 <script src="/static/post.js?v=1" defer></script>
+<script src="/static/game.js?v=1" defer></script>
 <script>
 (() => {
   // progress steps
@@ -340,8 +342,13 @@
   setInterval(async () => {
     try {
       const j = await (await fetch('/api/jobs/{{ job.id }}')).json();
-      if (j.status !== was) return location.reload();
-      if (j.stage) { paint(j.stage); const l = document.getElementById('stage-label'); if (l) l.textContent = LABEL[j.stage] || l.textContent; }
+      if (j.status !== was) {
+        // mid-game: let her finish the move; the game shows "Your video is ready" and reloads when she leaves
+        if (window.CaitlyGame && CaitlyGame.isOpen()) return CaitlyGame.ready(() => location.reload());
+        return location.reload();
+      }
+      if (j.stage) { paint(j.stage); const l = document.getElementById('stage-label'); if (l) l.textContent = LABEL[j.stage] || l.textContent;
+        if (window.CaitlyGame) CaitlyGame.status((LABEL[j.stage] || 'Working on it') + '…'); }
     } catch (e) {}
   }, 3000);
   {% endif %}
