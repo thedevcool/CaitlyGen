@@ -1516,3 +1516,18 @@ body.pop-open { overflow: hidden; }
 @keyframes pp-no { 25% { transform: translateX(-10%); } 75% { transform: translateX(10%); } }
 @keyframes pp-up { from { transform: translateY(20px); opacity: 0; } }
 @keyframes gf-hover-s { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+
+/* the gift message types itself out, then the signature and button arrive */
+.gf-msg p { min-height: 1.6em; }
+.gf-msg p:empty { display: none; }
+.gf-msg p.on::after { content: ""; display: inline-block; width: 2px; height: 1.05em; margin-left: 2px; vertical-align: -0.15em; background: #ffb38a; animation: gf-caret .8s steps(1) infinite; }
+.gf-msg p.done { animation: gf-settle .5s ease; }
+.gf-after { opacity: 0; transform: translateY(10px); pointer-events: none; transition: opacity .8s ease, transform .8s var(--ease); }
+.gf-card.typed .gf-after { opacity: 1; transform: none; pointer-events: auto; }
+.gf-card.typed .gf-from { animation: gf-sign 1.2s ease both; }
+.gf-skip { margin: 6px 0 0; font-size: 12px; color: #6f6a65; transition: opacity .4s; }
+.gf-card:not(.typing) .gf-skip { opacity: 0; height: 0; margin: 0; overflow: hidden; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@keyframes gf-caret { 50% { opacity: 0; } }
+@keyframes gf-settle { from { color: #fff; text-shadow: 0 0 12px rgba(255,179,138,.6); } }
+@keyframes gf-sign { from { opacity: 0; letter-spacing: .08em; filter: blur(4px); } to { opacity: 1; letter-spacing: 0; filter: none; } }

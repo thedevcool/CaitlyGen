@@ -81,7 +81,7 @@
     root.id = 'cg-gift';
     root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true');
     root.setAttribute('aria-label', `A birthday gift for ${cfg.to}`);
-    const lines = esc(cfg.message).split(/\n+/).map(l => `<p>${l}</p>`).join('');
+    const msgLines = String(cfg.message || '').split(/\n+/).filter(l => l.trim());
     root.innerHTML = `
       <canvas class="gf-confetti" aria-hidden="true"></canvas>
       <button type="button" class="gf-mute" aria-label="Sound off">♪</button>
@@ -99,10 +99,14 @@
         <div class="gf-card" hidden>
           <p class="gf-kicker">✦ Unwrapped ✦</p>
           <h2>Happy Birthday,<br><em>${esc(cfg.to)}!</em></h2>
-          <div class="gf-msg">${lines}</div>
-          ${cfg.from ? `<p class="gf-from">With love, <b>${esc(cfg.from)}</b></p>` : ''}
-          <p class="gf-note">This is CaitlyGen: your own little studio for short video ads, with Umi to help. Let me show you around.</p>
-          <button type="button" class="btn gf-go">Open my studio <span class="arrow">→</span></button>
+          <p class="sr-only">${esc(msgLines.join(' '))}</p>
+          <div class="gf-msg" aria-hidden="true">${msgLines.map(() => '<p></p>').join('')}</div>
+          <div class="gf-after">
+            ${cfg.from ? `<p class="gf-from">With love, <b>${esc(cfg.from)}</b></p>` : ''}
+            <p class="gf-note">This is CaitlyGen: your own little studio for short video ads, with Umi to help. Let me show you around.</p>
+            <button type="button" class="btn gf-go">Open my studio <span class="arrow">→</span></button>
+          </div>
+          <p class="gf-skip">Tap to show it all</p>
         </div>
       </div>`;
     document.body.appendChild(root);
@@ -119,9 +123,44 @@
       play();
       setTimeout(() => { root.classList.add('opened'); confetti(root.querySelector('.gf-confetti')); }, reduce ? 0 : 650);
       setTimeout(() => { card.hidden = false; requestAnimationFrame(() => card.classList.add('in'));
-        setTimeout(() => { root.querySelector('.gf-go').focus({ preventScroll: true }); if (card.getBoundingClientRect().bottom > innerHeight) root.scrollTo({ top: 99999, behavior: reduce ? 'auto' : 'smooth' }); }, reduce ? 0 : 2600); }, reduce ? 50 : 1900);
+        setTimeout(() => typeOut(card, msgLines), reduce ? 0 : 900); }, reduce ? 50 : 1900);
     };
     root.querySelector('.gf-go').onclick = close;
+  }
+
+  // the message writes itself, line by line, with a soft caret; a tap shows it all at once
+  async function typeOut(card, lines) {
+    const ps = [...card.querySelectorAll('.gf-msg p')];
+    let skip = reduce;
+    const finish = () => {
+      ps.forEach((p, i) => { p.textContent = lines[i]; p.classList.add('done'); });
+      card.classList.add('typed');
+      card.removeEventListener('click', onTap);
+      setTimeout(() => {
+        if (!root) return;
+        root.querySelector('.gf-go').focus({ preventScroll: true });
+        if (card.getBoundingClientRect().bottom > innerHeight) root.scrollTo({ top: 99999, behavior: reduce ? 'auto' : 'smooth' });
+      }, reduce ? 0 : 700);
+    };
+    const onTap = e => { if (!e.target.closest('.gf-go')) skip = true; };
+    card.addEventListener('click', onTap);
+    card.classList.add('typing');
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    for (let i = 0; i < ps.length && !skip; i++) {
+      const p = ps[i], text = lines[i];
+      p.classList.add('on');
+      for (let n = 1; n <= text.length && !skip; n++) {
+        p.textContent = text.slice(0, n);
+        const ch = text[n - 1];
+        const r = p.getBoundingClientRect();
+        if (root && r.bottom > innerHeight - 24) root.scrollBy({ top: r.bottom - innerHeight + 48 });
+        await sleep(/[.,!?…:;]/.test(ch) && text[n] !== '.' ? 240 : 20 + Math.random() * 16);
+      }
+      if (!root) return;
+      p.classList.remove('on'); p.classList.add('done');
+      if (!skip) await sleep(450);
+    }
+    if (root) { card.classList.remove('typing'); finish(); }
   }
 
   function close() {
