@@ -246,6 +246,7 @@ def index(request: Request):
     if request.query_params.get("draft"):
         d = db.get_job(request.query_params["draft"])
         draft = d if d and d["status"] == "draft" else None
+    umi_inbox = [] if draft else [j for j in db.list_jobs(60) if j["status"] == "draft" and j["data"].get("from_umi_ai")][:5]
     picked = [i for i in request.query_params.get("products", "").split(",") if i]
     if draft:
         picked = draft["data"].get("draft_products", []) + picked
@@ -253,7 +254,7 @@ def index(request: Request):
         "jobs": db.list_jobs(30),
         "projects": db.list_projects(),
         "current_project": (draft or {}).get("project_id") or request.query_params.get("project", ""),
-        "draft": draft,
+        "draft": draft, "umi_inbox": umi_inbox,
         "picked_me": request.query_params.get("me", ""),
         "picked_products": picked[:MAX_PRODUCTS],
         "gallery": [i for i in db.list_images(60) if i["status"] == "done"],
@@ -596,7 +597,9 @@ def data_deletion_page(request: Request):
 def video_link(job_id: str):
     """The stable link Umi AI hands out: a draft opens in the Studio, anything else on its page."""
     job = _job_or_404(job_id)
-    return RedirectResponse(f"/?draft={job_id}#composer" if job["status"] == "draft" else f"/jobs/{job_id}", status_code=303)
+    # ?via=umi: opened from Umi AI's chat (on iPhone that's a Safari sheet, not the app: the page says so)
+    return RedirectResponse(f"/?draft={job_id}&via=umi#composer" if job["status"] == "draft" else f"/jobs/{job_id}?via=umi",
+                            status_code=303)
 
 
 @app.get("/share/photo/{photo_id}/{name}")

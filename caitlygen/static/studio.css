@@ -1330,3 +1330,12 @@ html.cg-navigating, html.cg-navigating * { cursor: progress; }
 .cg-tapped { opacity: .6; transform: scale(.98); transition: opacity .15s, transform .15s; }
 .tile:active, .proj:active, .pv-frame:active, .appr-link:active { transform: scale(.98); }
 @media (prefers-reduced-motion: reduce) { #cg-nav i { animation: none !important; width: 100%; } }
+
+/* ---------- Umi's ideas waiting in the Studio; the "you're in a browser" note ---------- */
+.umi-inbox { border-color: rgba(255, 179, 138, .35); background: linear-gradient(180deg, rgba(255, 179, 138, .07), transparent 70%); margin-bottom: 20px; }
+.umi-inbox-row { text-decoration: none; color: var(--ink); align-items: center; gap: 12px; }
+.umi-inbox-row span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.browser-note { position: sticky; top: 0; z-index: 60; display: flex; gap: 12px; align-items: center; padding: 10px 14px; font-size: 13px; line-height: 1.4;
+  background: #2a1d14; color: #ffd9c2; border-bottom: 1px solid rgba(255, 179, 138, .35); }
+.browser-note[hidden] { display: none; }
+.browser-note .icon-btn { flex: none; }

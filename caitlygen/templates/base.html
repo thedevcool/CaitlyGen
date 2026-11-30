@@ -129,7 +129,7 @@ html.cg-reveal main.wrap, html.cg-reveal .top, html.cg-reveal .tabbar { animatio
 @keyframes sp-soft { 0%,100% { transform: translateY(0) scale(1.06,.94); } 50% { transform: translateY(-40px); } }
 @keyframes sp-soft-shadow { 0%,100% { transform: scaleX(1.05); } 50% { transform: scaleX(.7); opacity: .5; } }
 </style>
-<link rel="stylesheet" href="/static/studio.css?v=31">
+<link rel="stylesheet" href="/static/studio.css?v=32">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ffb38a'/%3E%3Crect x='9' y='9' width='14' height='14' rx='4' fill='%23050505'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -161,6 +161,24 @@ html.cg-reveal main.wrap, html.cg-reveal .top, html.cg-reveal .tabbar { animatio
   });
   addEventListener('pageshow', stop);
   addEventListener('pagehide', function () { clearTimeout(t); });
+})();
+</script>
+<div id="cg-browser-note" class="browser-note" hidden role="note">
+  <span>You're in a browser window, not the CaitlyGen app. iPhone opens links from other apps this way. For the full app, open <b>CaitlyGen</b> from your Home Screen: Umi's idea is waiting on the Studio page.</span>
+  <button type="button" class="icon-btn" aria-label="Dismiss">✕</button>
+</div>
+<script>
+(function () {
+  var standalone = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  var ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var p = new URLSearchParams(location.search);
+  try { if (p.get('via') === 'umi') sessionStorage.setItem('cg-via-umi', '1'); } catch (e) {}
+  var via = p.get('via') === 'umi'; try { via = via || sessionStorage.getItem('cg-via-umi') === '1'; } catch (e) {}
+  if (!standalone && ios && via) {
+    var n = document.getElementById('cg-browser-note');
+    n.hidden = false;
+    n.querySelector('button').onclick = function () { n.hidden = true; try { sessionStorage.removeItem('cg-via-umi'); } catch (e) {} };
+  }
 })();
 </script>
 <div id="cg-splash" role="status" aria-live="polite" aria-label="Opening CaitlyGen">

@@ -866,7 +866,9 @@ def test_umi_ai_mcp_end_to_end(env, monkeypatch):
 
     # In the studio: the link opens the draft, pre-filled, marked "From Umi"
     r = client.get(f"/videos/{vid}", follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"].startswith(f"/?draft={vid}")
+    assert r.status_code == 303 and r.headers["location"].startswith(f"/?draft={vid}") and "via=umi" in r.headers["location"]
+    home = client.get("/").text
+    assert "Umi sent you" in home and f"/?draft={vid}" in home  # waiting on the Studio page, no link needed
     page = client.get(f"/?draft={vid}").text
     assert "From Umi" in page and "Shea butter winter ad" in page and "dry winter skin" in page and f'value="{vid}"' in page
     gid = db.get_job(vid)["data"]["draft_products"][0]

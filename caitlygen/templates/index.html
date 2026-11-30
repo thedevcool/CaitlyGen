@@ -9,6 +9,16 @@
   </div>
 </section>
 
+{% if umi_inbox %}
+<section class="panel umi-inbox fade" aria-label="Ideas from Umi">
+  <div class="umi-draft-head"><span class="umi-chip">✦ From Umi</span><b>Umi sent you {{ umi_inbox | length }} new idea{{ 's' if umi_inbox | length > 1 }}</b></div>
+  <div class="rows" style="margin-top:8px">
+    {% for j in umi_inbox %}
+    <a class="row-item umi-inbox-row" href="/?draft={{ j.id }}#composer"><span>{{ j.data.title or j.brief[:60] }}</span><span class="btn sm">Open <span class="arrow">→</span></span></a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
 {% if draft %}{% set dd = draft.data %}
 <section class="panel umi-draft fade" id="composer" aria-label="Draft from Umi">
   <div class="umi-draft-head"><span class="umi-chip">✦ From Umi</span><span class="faint small">planned in your chat · nothing has been spent yet</span></div>
