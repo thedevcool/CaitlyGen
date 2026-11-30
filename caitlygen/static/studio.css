@@ -1277,3 +1277,7 @@ body.intro-open { overflow: hidden; }
 .umi-send { margin-top: 10px; gap: 8px; }
 .umi-dot { width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #fff4ec 0 14%, transparent 15%), linear-gradient(160deg, #ffd2b8, #ff9a6b 60%, #ff6a3d); }
 .umi-conn code { color: var(--ink-2); font-size: 11.5px; overflow-wrap: anywhere; text-align: right; }
+
+/* top bar: the total of both pots, with a dot when either one is low */
+.credit { position: relative; }
+.credit .low-dot { position: absolute; top: 2px; right: 2px; width: 8px; height: 8px; border-radius: 50%; background: #ff4b2b; box-shadow: 0 0 0 2px var(--bg, #050505); }

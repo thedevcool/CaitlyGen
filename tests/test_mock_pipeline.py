@@ -186,8 +186,11 @@ def test_wallet_and_alerts(env, monkeypatch):
     costs.check(4.0, "Rendering", "fal")                      # ...but fal.ai can still pay for its own work
     client.post("/wallet", data={"action": "topup", "usd": "51", "pot": "anthropic", "note": "more"})
     assert costs.pot_balance("anthropic") == pytest.approx(54.0)
-    # The top bar shows the pot closest to running out (fal.ai here), the emails show both.
-    assert costs.balance() == 7.25 and "fal.ai $7.25 of" in costs.balance_text() and "Anthropic $54.00" in costs.balance_text()
+    # The top bar shows the total of both pots, and flags a pot that's running low; the emails show both.
+    assert costs.balance() == pytest.approx(61.25) and "fal.ai $7.25 of" in costs.balance_text() and "Anthropic $54.00" in costs.balance_text()
+    assert costs.low_pots() == []
+    client.post("/wallet", data={"action": "set", "usd": "2", "pot": "fal"})
+    assert costs.low_pots() == ["fal.ai"] and "low-dot" in client.get("/wallet").text
     page = client.get("/wallet").text
     assert 'id="pot-fal"' in page and 'id="pot-anthropic"' in page and "$54.00" in page
     assert client.post("/wallet", data={"action": "set", "usd": "1", "pot": "nope"}).status_code == 400

@@ -31,6 +31,7 @@ log = logging.getLogger("caitlygen.app")
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+TEMPLATES.env.globals.update(pots_text=lambda: costs.balance_text(), low_pots=lambda: costs.low_pots())
 MAX_UPLOAD_MB = 300
 MAX_PRODUCTS = 6
 

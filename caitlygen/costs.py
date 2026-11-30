@@ -100,19 +100,23 @@ def summary() -> list[dict]:
     return out
 
 
-def _headline() -> dict:
-    """The pot closest to running out: that's the one the top bar shows."""
-    pots = [p for p in summary() if p["tracked"]] or summary()[:1]
-    return min(pots, key=lambda p: p["share"])
+def _counted() -> list[dict]:
+    """The pots with a balance set (or fal.ai alone, before anything is set)."""
+    return [p for p in summary() if p["tracked"]] or summary()[:1]
 
 
 def balance() -> float:
-    """What the top bar shows: the balance of the pot closest to running out."""
-    return _headline()["remaining"]
+    """What the top bar shows: everything left across both pots."""
+    return round(sum(p["remaining"] for p in _counted()), 4)
 
 
 def credit() -> float:
-    return _headline()["credit"]
+    return round(sum(p["credit"] for p in _counted()), 4)
+
+
+def low_pots() -> list[str]:
+    """Pots under 25% of their credit: the top bar flags them even when the total looks healthy."""
+    return [p["label"] for p in summary() if p["tracked"] and p["credit"] > 0 and p["share"] < 0.25]
 
 
 def balance_text() -> str:

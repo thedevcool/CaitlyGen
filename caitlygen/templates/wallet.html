@@ -9,6 +9,7 @@
     <p class="eyebrow">Credit</p>
     <h1 class="display">Two pots,<br><em>no surprises.</em></h1>
     <p class="lede">You prepay fal.ai and Anthropic separately, so each has its own balance here. Every paid step comes out of the pot that pays for it, nothing runs if that pot can't cover it, and you get an email at 50%, 25% and 10% of each.</p>
+    <p class="pots-total" style="margin:16px 0 0"><span class="faint small">Total left</span> <b>${{ '%.2f' % remaining }}</b> <span class="faint small">of ${{ '%.2f' % credit }}</span></p>
     {% if saved > 0 %}<p style="margin:14px 0 0"><a class="learned-chip" href="/apprentice" style="margin:0"><b>✦</b> Your apprentice has saved ${{ '%.2f' % saved }} so far</a></p>{% endif %}
   </div>
 </section>
