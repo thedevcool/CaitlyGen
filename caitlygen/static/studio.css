@@ -1318,3 +1318,15 @@ body.intro-open { overflow: hidden; }
 .post-row.failed .post-ic { background: #ff6a3d; color: #1a0802; }
 .post-err { color: #ffb38a; }
 .legal ul, .legal ol { line-height: 1.7; color: var(--ink-2); }
+
+/* ---------- tap feedback: a progress bar while the next page loads ---------- */
+#cg-nav { position: fixed; left: 0; right: 0; top: 0; height: 3px; z-index: 990; pointer-events: none; opacity: 0; transition: opacity .2s; overflow: hidden; }
+#cg-nav i { position: absolute; top: 0; bottom: 0; left: 0; width: 40%; border-radius: 3px;
+  background: linear-gradient(90deg, transparent, #ffb38a, #ff5a2e, transparent); box-shadow: 0 0 12px rgba(255, 140, 90, .8);
+  animation: cg-nav 1.1s cubic-bezier(.4, 0, .2, 1) infinite; }
+html.cg-navigating #cg-nav { opacity: 1; }
+html.cg-navigating, html.cg-navigating * { cursor: progress; }
+@keyframes cg-nav { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+.cg-tapped { opacity: .6; transform: scale(.98); transition: opacity .15s, transform .15s; }
+.tile:active, .proj:active, .pv-frame:active, .appr-link:active { transform: scale(.98); }
+@media (prefers-reduced-motion: reduce) { #cg-nav i { animation: none !important; width: 100%; } }

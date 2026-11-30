@@ -129,10 +129,40 @@ html.cg-reveal main.wrap, html.cg-reveal .top, html.cg-reveal .tabbar { animatio
 @keyframes sp-soft { 0%,100% { transform: translateY(0) scale(1.06,.94); } 50% { transform: translateY(-40px); } }
 @keyframes sp-soft-shadow { 0%,100% { transform: scaleX(1.05); } 50% { transform: scaleX(.7); opacity: .5; } }
 </style>
-<link rel="stylesheet" href="/static/studio.css?v=30">
+<link rel="stylesheet" href="/static/studio.css?v=31">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ffb38a'/%3E%3Crect x='9' y='9' width='14' height='14' rx='4' fill='%23050505'/%3E%3C/svg%3E">
 </head>
 <body>
+<div id="cg-nav" aria-hidden="true"><i></i></div>
+<script>
+/* Instant feedback on every tap: a progress bar while the next page loads. */
+(function () {
+  var d = document.documentElement, t = 0, last = null;
+  function go(el) {
+    clearTimeout(t);
+    if (last) last.classList.remove('cg-tapped');
+    last = el; if (el) el.classList.add('cg-tapped');
+    t = setTimeout(function () { d.classList.add('cg-navigating'); }, 90);
+  }
+  function stop() { clearTimeout(t); d.classList.remove('cg-navigating'); if (last) last.classList.remove('cg-tapped'); last = null; }
+  document.addEventListener('click', function (e) {
+    if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var a = e.target.closest && e.target.closest('a[href]');
+    if (!a || a.target === '_blank' || a.hasAttribute('download') || a.origin !== location.origin) return;
+    var href = a.getAttribute('href');
+    if (!href || href.charAt(0) === '#' || /[?&]download=/.test(href) || /\.(zip|mp4|m4a|jpg|png|webp|jsonl)(\?|$)/.test(a.pathname)) return;
+    if (a.pathname === location.pathname && a.search === location.search && a.hash) return;
+    go(a.closest('.tile, .proj, .pv-frame, .btn, .appr-link') || a);
+  });
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (e.defaultPrevented || f.target === '_blank') return;
+    setTimeout(function () { if (!e.defaultPrevented) go(f.querySelector('[type=submit], button:not([type=button])')); }, 0);
+  });
+  addEventListener('pageshow', stop);
+  addEventListener('pagehide', function () { clearTimeout(t); });
+})();
+</script>
 <div id="cg-splash" role="status" aria-live="polite" aria-label="Opening CaitlyGen">
   <div class="sp-glow" aria-hidden="true"></div>
   <div class="sp-stage" aria-hidden="true">

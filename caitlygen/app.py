@@ -82,6 +82,19 @@ async def lifespan(_: FastAPI):
 
 MCP_SERVER, MCP_HANDLER = umi.build_mcp()
 app = FastAPI(title="CaitlyGen", lifespan=lifespan, dependencies=[Depends(auth)])
+
+
+@app.middleware("http")
+async def log_slow_pages(request: Request, call_next):
+    """Note any page that takes over a second, so slowness on a busy server can be found."""
+    t0 = time.monotonic()
+    response = await call_next(request)
+    took = time.monotonic() - t0
+    if took > 1.0 and request.method == "GET" and not request.url.path.startswith(("/files/", "/share/", "/static/", "/media/")):
+        log.warning("Slow page: %s took %.1fs", request.url.path, took)
+    return response
+
+
 # /mcp has its own bearer-token check (Umi AI), separate from the password sign-in
 app.router.routes.append(Route("/mcp", endpoint=MCP_HANDLER, methods=["GET", "POST", "DELETE"]))
 app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
