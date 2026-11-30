@@ -332,7 +332,9 @@ What you type in the Guide is sent to the model provider you choose. Free endpoi
 
 ## Giving it as a gift
 
-Set these in `.env` and restart, and the first time the app opens it shows a wrapped present with her name on the tag. A tap unwraps it: confetti, Umi pops out, a music-box Happy Birthday plays (made in the browser, with a mute button), and your card appears. **Open my studio** leads into the feature intro. The sign-in page greets her by name too.
+It's built in for Oméa, so nothing needs setting: the first time the app opens it shows a wrapped present with her name on the tag. A tap unwraps it: confetti, Umi pops out, a music-box Happy Birthday plays (made in the browser, with a mute button), and your card appears. **Open my studio** leads into the feature intro. The sign-in page greets her by name too.
+
+To change the name, message or add your sign-off, set any of these in `.env` and restart:
 
 ```
 CG_GIFT_TO=Oméa

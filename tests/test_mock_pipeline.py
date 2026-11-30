@@ -1265,11 +1265,12 @@ def test_birthday_gift(env):
     _, client, _ = env
     from caitlygen import app as app_module
 
-    off = client.get("/").text
-    assert "gift.js" not in off  # nothing unless CG_GIFT_TO is set
     gift = app_module.TEMPLATES.env.globals["gift"]
     old = dict(gift)
+    assert old["to"] == "Oméa"  # built in
     try:
+        gift["to"] = ""
+        assert "gift.js" not in client.get("/").text  # a blank name turns it off
         gift.update({"to": "Oméa", "from": "M", "message": "Line one.\nLine <two>"})
         page = client.get("/").text
         assert "/static/gift.js" in page and "window.CG_GIFT" in page

@@ -90,9 +90,13 @@ class Settings:
     notify_email: str = os.getenv("CG_NOTIFY_EMAIL", "")
     email_on_script_ready: bool = _bool("CG_EMAIL_ON_SCRIPT", True)
     # A birthday gift reveal the first time the app opens (blank CG_GIFT_TO turns it off). Write \n for a new line.
-    gift_to: str = os.getenv("CG_GIFT_TO", "")
+    gift_to: str = os.getenv("CG_GIFT_TO", "Oméa")
     gift_from: str = os.getenv("CG_GIFT_FROM", "")
-    gift_message: str = os.getenv("CG_GIFT_MESSAGE", "").replace("\\n", "\n")
+    gift_message: str = os.getenv("CG_GIFT_MESSAGE", (
+        "Happy birthday! I made you something.\n"
+        "This little studio is all yours: say an idea however it comes out, and Umi helps you turn it into a video ad in minutes.\n"
+        "Here's to your ideas, your work, and your best year yet."
+    )).replace("\\n", "\n")
     models: Models = field(default_factory=Models)
     prices: Prices = field(default_factory=Prices)
 
