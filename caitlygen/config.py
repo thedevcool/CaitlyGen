@@ -91,7 +91,7 @@ class Settings:
     email_on_script_ready: bool = _bool("CG_EMAIL_ON_SCRIPT", True)
     # A birthday gift reveal the first time the app opens (blank CG_GIFT_TO turns it off). Write \n for a new line.
     gift_to: str = os.getenv("CG_GIFT_TO", "Oméa")
-    gift_from: str = os.getenv("CG_GIFT_FROM", "")
+    gift_from: str = os.getenv("CG_GIFT_FROM", "Marvellous")
     gift_message: str = os.getenv("CG_GIFT_MESSAGE", (
         "I see how you have to combine different tools to make AI UGC, but stress is what I never want my love to go through....\n"
         "So I made you something.\n"
