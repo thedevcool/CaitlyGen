@@ -72,6 +72,30 @@
     {% if writing %}<p class="muted" style="margin-top:22px">About a minute. You'll get an email when the script is ready to review.</p>{% endif %}
 
     {% if s == 'done' %}
+    <section class="panel post-panel" id="post" data-tab="video" data-price="{{ '%.2f' % caption_price }}" style="margin-top:30px" aria-label="Post it">
+      <div class="post-head"><h2 class="section" style="margin:0">Post it</h2><a class="linkish small" href="/socials">Manage socials</a></div>
+      <p class="muted small" style="margin:6px 0 14px">Tick where it goes. Claude writes a post for each, tuned for that platform; you check it, then send.</p>
+      <div class="post-chips" role="group" aria-label="Where to post">
+        {% for p in socials %}
+        <label class="post-chip{{ ' off' if not p.connected }}" title="{{ '' if p.connected else 'Connect it on the Socials page' }}">
+          <input type="checkbox" value="{{ p.key }}" data-mode="{{ p.mode }}" {{ 'checked' if p.connected }} {{ 'disabled' if not p.connected }}>
+          <span>{{ p.label }}{% if p.mode == 'drafts' %} <small>drafts</small>{% endif %}{% if not p.connected %} <small>not connected</small>{% endif %}</span>
+        </label>
+        {% endfor %}
+        {% for k, label in share_only.items() %}
+        <label class="post-chip"><input type="checkbox" value="{{ k }}" data-mode="share" {{ 'checked' if k == 'whatsapp' }}><span>{{ label }} <small>share</small></span></label>
+        {% endfor %}
+      </div>
+      <button type="button" class="btn ghost" id="cap-go" style="margin-top:14px">✦ Write the posts <span class="faint small">· about ${{ '%.2f' % caption_price }}</span></button>
+      <div id="cap-list" class="cap-list"></div>
+      <div class="post-actions" id="post-actions" hidden>
+        <button type="button" class="btn" id="post-go">Send</button>
+        <button type="button" class="btn ghost" id="share-go">Share…</button>
+      </div>
+      <p class="faint small" id="post-msg" role="status" style="margin:10px 0 0"></p>
+      <div id="post-status" class="rows" style="margin-top:10px"></div>
+    </section>
+    <script>window.CG_SOCIAL = {{ (job.data.social or {}) | tojson }}; window.CG_JOB = {{ job.id | tojson }};</script>
     {% set fb = job.data.feedback or {} %}{% set m = fb.metrics or {} %}
     <form id="feedback" method="post" action="/jobs/{{ job.id }}/feedback" class="panel" style="margin-top:30px" data-tab="video">
       <h2 class="section">How did it turn out?</h2>
@@ -271,6 +295,7 @@
 {% endmacro %}
 
 {% block scripts %}
+<script src="/static/post.js?v=1" defer></script>
 <script>
 (() => {
   // progress steps

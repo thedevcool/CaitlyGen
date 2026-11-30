@@ -56,7 +56,7 @@ def estimate_render(script: dict, mode: str) -> dict[str, float]:
 
 # ------------------------------------------------------------------ wallet
 POTS = {"fal": "fal.ai", "anthropic": "Anthropic"}
-ANTHROPIC_STEPS = {"script", "research", "learn", "director"}
+ANTHROPIC_STEPS = {"script", "research", "learn", "director", "captions"}
 
 
 def pot_of(step: str) -> str:

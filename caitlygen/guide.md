@@ -51,6 +51,12 @@ CaitlyGen is a personal studio for short UGC-style video ads (TikTok, Reels, Sho
 - Umi can also **remove a photo's background or make it sharper and bigger** (2x or 4x) for your portfolio, free, on your server. It works one photo at a time and waits while a video is rendering, so it can take a minute. Results are kept 24 hours. Face restoration isn't available on this server.
 - **Learning → Umi AI connection** shows whether Umi is connected and when it last connected, and has **Rotate the token** (the new token is shown once: put it in Umi AI's settings as CAITLYGEN_MCP_TOKEN).
 
+## Socials (posting finished videos)
+- **Socials** (/socials, also in the Library and on each finished video): connect **TikTok**, **Instagram** and **Facebook** once (each card has a "How to set up" list). WhatsApp, X and other apps use your phone's **Share** button, no setup.
+- On a finished video, **Post it** (Video tab): tick platforms → **Write the posts** (Claude writes one per platform, about $0.03) → edit → **Send** (Instagram and Facebook post directly; TikTok goes to your **drafts**: open TikTok, tap the notification, paste the caption, switch on the AI-generated label, post) and **Share…** for WhatsApp/X (the video opens in your phone's share sheet and the caption is copied).
+- Instagram needs a Professional (Business) account; Facebook posts go to a Page, not a personal profile; TikTok drafts can't carry a caption (that's TikTok's rule), so paste it.
+- Posting problems show next to each platform in plain words; the usual fix is **Reconnect** on the Socials page.
+
 ## Phone (install as an app)
 - Tap **Install** in the top bar (or [open the install guide](/?install=1)) and Umi shows the right steps for the device it detects.
 - iPhone/iPad in Safari: tap Share (square with an arrow; on iPhone in the bottom bar, or tap ⋯ first), scroll, tap **Add to Home Screen**, then **Add**. In Chrome/Edge/Firefox on iOS: Share in the address bar or menu → Add to Home Screen (if it's missing, open the page in Safari).

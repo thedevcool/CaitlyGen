@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Socials · CaitlyGen{% endblock %}
+{% block body %}
+{% set icons = {'tiktok': '♪', 'instagram': '◎', 'facebook': 'f'} %}
+<section class="hero fade">
+  <div>
+    <p class="eyebrow">Socials</p>
+    <h1 class="display">Finish it.<br><em>Post it everywhere.</em></h1>
+    <p class="lede">Connect each platform once. When a video is ready, tick where it goes: Claude writes the post for each one, you check it, and it's sent. Instagram and Facebook post directly; TikTok goes to your drafts; WhatsApp and anything else use your phone's share button.</p>
+  </div>
+</section>
+
+{% if msg %}<p class="note ok-note fade" role="status">{{ msg }}</p>{% endif %}
+{% if err %}<p class="note fade" role="alert">{{ err }}</p>{% endif %}
+
+{% if pages %}
+<form method="post" action="/social/facebook/page" class="panel fade" style="margin-top:20px">
+  <h2 class="section">Which Facebook Page?</h2>
+  <div class="inline-form">
+    <select class="input" name="page_id" aria-label="Facebook Page">{% for p in pages %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select>
+    <button class="btn">Use this Page</button>
+  </div>
+</form>
+{% endif %}
+
+<div class="pots fade fade-2">
+  {% for p in platforms %}
+  <article class="panel social-card {{ 'on' if p.connected }}" id="soc-{{ p.key }}">
+    <div class="social-head">
+      <span class="social-ic {{ p.key }}" aria-hidden="true">{{ icons[p.key] }}</span>
+      <div>
+        <h2 class="section" style="margin:0">{{ p.label }}</h2>
+        <small class="faint">{{ 'Sends to your drafts: you add the caption and post in TikTok' if p.mode == 'drafts' else ('Posts Reels to your Page' if p.key == 'facebook' else 'Posts Reels to your account') }}</small>
+      </div>
+      <span class="stage-pill {{ 'trusted' if p.connected else ('trial' if p.configured else '') }}">{{ 'Connected' if p.connected else ('Ready to connect' if p.configured else 'Needs setup') }}</span>
+    </div>
+    {% if p.connected %}
+    <p style="margin:14px 0 0">Signed in as <b>{{ ('@' ~ p.account.username) if p.account.username else p.account.name }}</b></p>
+    <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
+      <a class="btn ghost sm" href="/social/{{ p.key }}/connect">Reconnect</a>
+      <form method="post" action="/social/{{ p.key }}/disconnect" onsubmit="return confirm('Disconnect {{ p.label }}?')"><button class="btn ghost sm">Disconnect</button></form>
+    </div>
+    {% elif p.configured %}
+    <a class="btn" style="margin-top:16px" href="/social/{{ p.key }}/connect">Connect {{ p.label }} <span class="arrow">→</span></a>
+    {% endif %}
+    <details class="more" style="margin-top:14px" {{ 'open' if not p.configured }}>
+      <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>How to set up {{ p.label }}</summary>
+      <div class="inner small social-steps">
+        {% if p.key == 'instagram' %}
+        <ol>
+          <li>In the Instagram app: <b>Settings → Account type and tools → Switch to professional account → Business</b> (free).</li>
+          <li>At <b>developers.facebook.com</b> → My Apps → <b>Create app</b> → use case <b>Manage messaging & content on Instagram</b>.</li>
+          <li>In the app: <b>Instagram → API setup with Instagram login</b>. Under <b>Set up Instagram business login</b>, add this redirect URL:<br><code class="copy">{{ p.redirect_uri }}</code></li>
+          <li>Add your Instagram account as an <b>Instagram tester</b> (App roles → Roles), then accept the invite in Instagram (Settings → Website permissions → Tester invites). Your own account works without Meta's app review.</li>
+          <li>Copy the <b>Instagram app ID</b> and <b>Instagram app secret</b> into the server's <code>.env</code> as <code>{{ p.env[0] }}</code> and <code>{{ p.env[1] }}</code>, then restart CaitlyGen.</li>
+        </ol>
+        {% elif p.key == 'facebook' %}
+        <ol>
+          <li>You need a <b>Facebook Page</b> (Facebook lets apps post to Pages, not personal profiles).</li>
+          <li>At <b>developers.facebook.com</b>, use the same app or create one with the use case <b>Manage everything on your Page</b>.</li>
+          <li>Under <b>Facebook Login → Settings</b>, add this redirect URL:<br><code class="copy">{{ p.redirect_uri }}</code></li>
+          <li>Ask for the permissions <code>pages_show_list</code>, <code>pages_read_engagement</code>, <code>pages_manage_posts</code>. While the app is in development mode, it works for Pages you admin.</li>
+          <li>Copy the <b>App ID</b> and <b>App secret</b> (Settings → Basic) into <code>.env</code> as <code>{{ p.env[0] }}</code> and <code>{{ p.env[1] }}</code>, then restart.</li>
+        </ol>
+        {% else %}
+        <ol>
+          <li>At <b>developers.tiktok.com</b> → Manage apps → <b>Connect an app</b>. Fill in the app details; use these links: Privacy <code>{{ p.redirect_uri.split('/social')[0] }}/privacy</code>, Terms <code>{{ p.redirect_uri.split('/social')[0] }}/terms</code>.</li>
+          <li>Add the products <b>Login Kit</b> and <b>Content Posting API</b> (the <i>Upload</i> part is enough for drafts). Scopes: <code>user.info.basic</code>, <code>video.upload</code>.</li>
+          <li>In Login Kit, add this redirect URI:<br><code class="copy">{{ p.redirect_uri }}</code></li>
+          <li>For your own account, add it as a <b>target user</b> in the app's <b>Sandbox</b>. To leave the Sandbox later, submit the app for TikTok's review.</li>
+          <li>Copy the <b>Client key</b> and <b>Client secret</b> into <code>.env</code> as <code>{{ p.env[0] }}</code> and <code>{{ p.env[1] }}</code>, then restart.</li>
+        </ol>
+        {% endif %}
+      </div>
+    </details>
+  </article>
+  {% endfor %}
+  <article class="panel social-card">
+    <div class="social-head">
+      <span class="social-ic whatsapp" aria-hidden="true">✆</span>
+      <div><h2 class="section" style="margin:0">WhatsApp, X and others</h2><small class="faint">Share from your phone</small></div>
+      <span class="stage-pill trusted">Always on</span>
+    </div>
+    <p class="small" style="margin:14px 0 0">WhatsApp has no way for apps to post to your Status, so on a finished video tap <b>Share</b>: your phone opens its share sheet with the video and Claude's caption, and you pick WhatsApp (Status, a chat or a channel), X, or anything else.</p>
+  </article>
+</div>
+<p class="faint small fade fade-3" style="margin-top:16px">Logins are stored encrypted on your server and renewed automatically. Disconnect any time. <a class="linkish" href="/privacy">Privacy</a> · <a class="linkish" href="/terms">Terms</a> · <a class="linkish" href="/data-deletion">Data deletion</a></p>
+{% endblock %}

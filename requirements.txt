@@ -12,3 +12,4 @@ onnxruntime>=1.18
 numpy>=1.26
 pillow>=10
 onnx>=1.16
+cryptography>=42

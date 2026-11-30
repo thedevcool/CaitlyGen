@@ -273,6 +273,19 @@ Then set `APPRENTICE_MODEL` in `.env` if you picked a different size, and restar
 
 It can't see images, so its script drafts work from the brief, the research notes and the product photo labels. The paid AI sees the photos. The small model is plain text-in, JSON-out, chosen to be reliable at small sizes. A DeepSeek-R1 distill would also work (`APPRENTICE_MODEL=deepseek-r1:1.5b`), but it's slower and less reliable at producing JSON.
 
+## Socials: post finished videos (TikTok, Instagram, Facebook, WhatsApp)
+
+On a finished video, **Post it** lets you tick platforms; Claude writes a post for each one (about $0.03 from the Anthropic pot: hook-first caption, hashtags, Instagram first comment and alt text, a suggested time, a tip), you edit, then send.
+
+| Platform | How it posts | Set up (Socials page has step-by-step instructions and the exact redirect URL) |
+|---|---|---|
+| Instagram | Publishes a Reel (Instagram API with Instagram Login) from a signed link to the video | Instagram **Professional (Business)** account; a Meta app with Instagram login; `CG_IG_APP_ID`, `CG_IG_APP_SECRET`. Your own account works as a tester without app review |
+| Facebook | Publishes a Reel to a **Page** (Pages API) | A Page you admin; a Meta app with Facebook Login; `CG_META_APP_ID`, `CG_META_APP_SECRET` |
+| TikTok | Sends the video to her **TikTok drafts** (Content Posting API, `video.upload`); she pastes the caption and posts in the app | A TikTok for Developers app with Login Kit + Content Posting API; `CG_TIKTOK_CLIENT_KEY`, `CG_TIKTOK_CLIENT_SECRET`; her account as a Sandbox target user |
+| WhatsApp, X, others | The phone's share sheet (video + caption; the caption is also copied) | Nothing |
+
+Redirect URLs are `<CG_BASE_URL>/social/<platform>/callback`. Public pages the platforms ask for: `/privacy`, `/terms`, `/data-deletion`. Logins are stored encrypted (key: `CG_SECRET_KEY`, or `data/secret.key`, made on first use) and renewed automatically. `CG_META_GRAPH_VERSION` sets the Graph API version (default `v23.0`).
+
 ## Umi AI: send ideas from your chat, read results back (MCP)
 
 CaitlyGen has a private **MCP server** at `https://<your CaitlyGen address>/mcp` (Streamable HTTP, `Authorization: Bearer <token>`), so her Umi AI chat can:

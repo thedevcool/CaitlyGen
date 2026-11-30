@@ -276,3 +276,69 @@ def direct(message: str, brief: str, segments: list[dict], edit_plan: dict, labe
     if response.stop_reason == "refusal" or response.parsed_output is None:
         raise RuntimeError("The director couldn't work with that instruction. Try rewording it.")
     return response.parsed_output
+
+
+# ------------------------------------------------------------------ social captions
+SocialPlatform = Literal["tiktok", "instagram", "facebook", "x", "whatsapp"]
+
+
+class PlatformCopy(BaseModel):
+    platform: SocialPlatform
+    caption: str = Field(description="The post text, without the hashtags (they go in 'hashtags').")
+    hashtags: list[str] = Field(description="Hashtags without the # sign. Empty for WhatsApp.")
+    first_comment: str = Field(description="Instagram only: an optional first comment (e.g. a question to start replies). Empty otherwise.")
+    alt_text: str = Field(description="Instagram and Facebook: one-sentence description of the video for screen readers. Empty otherwise.")
+    best_time: str = Field(description="When to post, as a short suggestion in plain words, based on the past results given; general guidance if there are none.")
+    tip: str = Field(description="One practical tip for this platform for this video (e.g. the AI-content label, the cover, the first line).")
+
+
+class SocialPack(BaseModel):
+    posts: list[PlatformCopy]
+
+
+SOCIAL_SYSTEM = """You write the posts that go with a finished short vertical video ad (9:16, under a minute) made by a small creator about her own product. Write one post per requested platform, tuned for engagement there:
+
+- TikTok: a scroll-stopping first line (under 100 characters), 1 or 2 more short lines, a clear call to action; 3 to 5 hashtags mixing niche and broad. Remind her in the tip to switch on TikTok's AI-generated content label, because the video uses an AI voice and lip-sync.
+- Instagram (Reels): the hook within the first 125 characters, short lines, a call to action; up to 5 relevant hashtags; a first_comment that invites replies; alt_text. Tip: mention the "AI info" label when posting if Instagram offers it.
+- Facebook (Page Reel): conversational, 1 to 3 short sentences, a call to action, 0 to 3 hashtags; alt_text.
+- X: at most 270 characters including the hashtags; punchy; 1 or 2 hashtags.
+- WhatsApp: a friendly message she can send to customers or post with the video: 1 to 3 sentences and the call to action, no hashtags, at most 1 emoji.
+
+Rules: use only facts from the brief, the script and the plan. Never invent prices, discounts, results, statistics, medical or financial claims, or links; if the brief names where to order, use it, otherwise say "link in bio" (Instagram/TikTok) or "message me" (WhatsApp/Facebook). Match the language of the brief. Emojis: at most 2 per post, none if the brief's tone is formal. No hashtag stuffing. Each platform's post should read naturally there, not as a copy of the others."""
+
+
+def _mock_social(platforms: list[str], title: str) -> SocialPack:
+    posts = []
+    for p in platforms:
+        posts.append(PlatformCopy(platform=p, caption=f"Test mode post for {p}: {title}. Order today!",
+                                  hashtags=[] if p == "whatsapp" else ["testmode", "ugc"],
+                                  first_comment="Which one would you try first?" if p == "instagram" else "",
+                                  alt_text="A creator shows the product to camera." if p in ("instagram", "facebook") else "",
+                                  best_time="Weekday evening", tip="Test mode: no model call was made."))
+    return SocialPack(posts=posts)
+
+
+def social_captions(platforms: list[str], title: str, brief: str, script_text: str, plan: dict, history: str = "") -> SocialPack:
+    if settings.mock:
+        return _mock_social(platforms, title)
+
+    import anthropic
+
+    plan_txt = "\n".join(f"{k}: {v}" for k, v in (plan or {}).items() if v) or "(none)"
+    response = anthropic.Anthropic().beta.messages.parse(
+        model=settings.models.llm,
+        max_tokens=6000,
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",
+        output_config={"effort": "low"},
+        system=SOCIAL_SYSTEM,
+        messages=[{"role": "user", "content": f"PLATFORMS: {', '.join(platforms)}\n\nTITLE: {title}\n\nBRIEF:\n{brief[:2000]}\n\n"
+                                               f"WHAT SHE SAYS IN THE VIDEO:\n{script_text[:2500]}\n\nPLAN:\n{plan_txt}\n\n"
+                                               f"HER PAST POSTS AND RESULTS:\n{history or '(none yet)'}"}],
+        output_format=SocialPack,
+    )
+    if response.stop_reason == "refusal" or response.parsed_output is None:
+        raise RuntimeError("The caption writer returned nothing usable.")
+    pack = response.parsed_output
+    pack.posts = [p for p in pack.posts if p.platform in platforms]
+    return pack

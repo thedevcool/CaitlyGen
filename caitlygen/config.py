@@ -55,6 +55,7 @@ class Prices:
     research_per_call: float = float(os.getenv("CG_PRICE_RESEARCH", "0.20"))  # web searches + reading
     learn_per_call: float = float(os.getenv("CG_PRICE_LEARN", "0.04"))  # one learning update
     director_per_call: float = float(os.getenv("CG_PRICE_DIRECTOR", "0.03"))  # one instruction
+    captions_per_call: float = float(os.getenv("CG_PRICE_CAPTIONS", "0.03"))  # social captions for all platforms
     music_per_track: float = float(os.getenv("CG_PRICE_MUSIC", "0.03"))  # AI music, up to ~60s
     cutout_per_sec: float = float(os.getenv("CG_PRICE_CUTOUT_SEC", "0.02"))  # AI background removal
     image_fast: float = float(os.getenv("CG_PRICE_IMAGE_FAST", "0.003"))

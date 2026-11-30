@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050505">
+<title>{{ {'privacy': 'Privacy', 'terms': 'Terms', 'deletion': 'Data deletion'}[kind] }} · CaitlyGen</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/studio.css">
+</head><body>
+<main class="wrap legal" style="max-width:720px">
+  <p class="eyebrow">CaitlyGen</p>
+  {% if kind == 'privacy' %}
+  <h1 class="display" style="font-size:44px">Privacy</h1>
+  <p class="lede">CaitlyGen is a private studio used by its owner to make and post her own short video ads. It isn't offered to the public.</p>
+  <h2 class="section">What it stores</h2>
+  <ul>
+    <li>The videos, photos, scripts and settings she creates, on her own server.</li>
+    <li>When she connects TikTok, Instagram or Facebook: the login tokens those services return (stored encrypted), and the account or Page name, so videos can be posted for her. No other data is read from those accounts.</li>
+    <li>Captions are written with Anthropic's API, and voice and video steps use fal.ai; only what a step needs is sent.</li>
+  </ul>
+  <h2 class="section">What it doesn't do</h2>
+  <ul><li>It doesn't sell, share or use data for advertising, and it has no analytics or trackers.</li></ul>
+  <h2 class="section">Removing data</h2>
+  <p>See <a class="linkish" href="/data-deletion">Data deletion</a>.</p>
+  {% elif kind == 'terms' %}
+  <h1 class="display" style="font-size:44px">Terms</h1>
+  <p class="lede">CaitlyGen is a private tool for its owner. By connecting an account, you let it upload videos you choose to that account, with the text you approve.</p>
+  <ul>
+    <li>Nothing is posted without an action by the account owner.</li>
+    <li>You are responsible for what you post and for following each platform's rules, including labelling AI-generated content.</li>
+    <li>The service is provided as is, without guarantees.</li>
+  </ul>
+  {% else %}
+  <h1 class="display" style="font-size:44px">Data deletion</h1>
+  <p class="lede">To remove what CaitlyGen holds about a connected account:</p>
+  <ol>
+    <li>In CaitlyGen, open <b>Socials</b> and tap <b>Disconnect</b>: the stored login is deleted at once.</li>
+    <li>You can also remove the app from the platform: Instagram (Settings → Website permissions → Apps and websites), Facebook (Settings → Apps and websites), TikTok (Settings → Security → Manage app permissions).</li>
+    <li>Videos and projects are deleted from the Library (each video's ⋯ menu, or Delete project).</li>
+  </ol>
+  {% endif %}
+  <p class="faint small" style="margin-top:40px">Last updated {{ '2026-11-30' }}.</p>
+</main>
+</body></html>

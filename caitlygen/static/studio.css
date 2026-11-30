@@ -1281,3 +1281,40 @@ body.intro-open { overflow: hidden; }
 /* top bar: the total of both pots, with a dot when either one is low */
 .credit { position: relative; }
 .credit .low-dot { position: absolute; top: 2px; right: 2px; width: 8px; height: 8px; border-radius: 50%; background: #ff4b2b; box-shadow: 0 0 0 2px var(--bg, #050505); }
+
+/* ---------- socials ---------- */
+.ok-note { border-color: rgba(143, 227, 176, .4); color: var(--ok); }
+.social-head { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; }
+.social-ic { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font: 700 20px var(--sans); color: #fff; }
+.social-ic.tiktok { background: linear-gradient(135deg, #25f4ee, #111 45%, #fe2c55); }
+.social-ic.instagram { background: radial-gradient(circle at 30% 107%, #fdf497 0%, #fd5949 45%, #d6249f 60%, #285aeb 90%); }
+.social-ic.facebook { background: #1877f2; font-family: Georgia, serif; }
+.social-ic.whatsapp { background: #25d366; }
+.social-steps ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 8px; line-height: 1.55; }
+.social-steps code { font-size: 12px; overflow-wrap: anywhere; }
+.social-steps code.copy { display: inline-block; margin-top: 4px; padding: 4px 8px; border-radius: 8px; background: var(--surface-2); }
+.post-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.post-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.post-chip { position: relative; cursor: pointer; }
+.post-chip input { position: absolute; opacity: 0; pointer-events: none; }
+.post-chip span { display: inline-flex; align-items: center; gap: 6px; padding: 10px 14px; border-radius: 999px; border: 1px solid var(--line-2); font-weight: 600; font-size: 14px; transition: background .2s, color .2s, border-color .2s; }
+.post-chip span small { font-weight: 500; font-size: 11px; color: var(--muted); }
+.post-chip input:checked + span { background: var(--ink); color: #0a0a0a; border-color: var(--ink); }
+.post-chip input:checked + span small { color: #555; }
+.post-chip input:focus-visible + span { outline: 2px solid var(--glow); outline-offset: 2px; }
+.post-chip.off span { opacity: .5; cursor: not-allowed; }
+.cap-list { display: grid; gap: 12px; margin-top: 14px; }
+.cap-card { border: 1px solid var(--line); border-radius: 18px; padding: 14px; background: var(--surface-2); display: grid; gap: 8px; }
+.cap-top { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: baseline; }
+.cap-text { width: 100%; resize: vertical; font: 15px/1.5 var(--sans); min-height: 90px; }
+.cap-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--faint); }
+.cap-count.over { color: #ff6a3d; }
+.cap-extra { font-size: 13px; color: var(--ink-2); }
+.cap-tip { margin: 0; color: var(--ink-2); }
+.post-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.post-actions[hidden], #post-go[hidden], #share-go[hidden] { display: none; }
+.post-row .post-ic { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 11px; background: var(--surface-3); margin-right: 4px; }
+.post-row.posted .post-ic, .post-row.drafted .post-ic { background: var(--ok); color: #06140b; }
+.post-row.failed .post-ic { background: #ff6a3d; color: #1a0802; }
+.post-err { color: #ffb38a; }
+.legal ul, .legal ol { line-height: 1.7; color: var(--ink-2); }

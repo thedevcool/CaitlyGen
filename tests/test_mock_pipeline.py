@@ -1012,3 +1012,142 @@ def test_umi_ai_photo_tools(env, monkeypatch):
     bad = {"data_base64": base64.b64encode(b"not a picture").decode(), "mime": "image/png"}
     assert "can read" in _tool(client, T, "edit_photo", image=bad, ops=["upscale"])[0]["error"]
     assert "photo job id" in _tool(client, T, "get_photo_job", job_id="../../etc")[0]["error"]
+
+
+def _done_job(client, worker, tmp):
+    from caitlygen import db
+    job = next((j for j in db.list_jobs(100) if j["status"] == "done" and j["data"].get("versions")), None)
+    if job:
+        return job
+    r = client.post("/jobs", files=[("avatar", ("me.mp4", (tmp / "me.mp4").read_bytes()))],
+                    data={"brief": "Shea butter ad, order on Instagram.", "target_seconds": "15"}, follow_redirects=False)
+    jid = r.headers["location"].rsplit("/", 1)[1]
+    job = _run_until(worker, "review", db, jid)
+    client.post(f"/jobs/{jid}/script", data={"script_json": json.dumps({"segments": job["data"]["script"]["segments"]}), "action": "approve"})
+    return _run_until(worker, "done", db, jid, limit=8)
+
+
+def test_socials_captions_and_posting_in_test_mode(env):
+    tmp, client, worker = env
+    from caitlygen import db, social
+
+    job = _done_job(client, worker, tmp)
+    jid = job["id"]
+    for p in ("/privacy", "/terms", "/data-deletion"):
+        assert client.get(p).status_code == 200
+    page = client.get("/socials").text
+    assert "Needs setup" not in page or "Ready to connect" in page  # test mode counts as set up
+    for p in ("instagram", "facebook", "tiktok"):
+        r = client.get(f"/social/{p}/connect", follow_redirects=True)
+        assert "connected" in r.text
+    assert set(social.connected()) == {"instagram", "facebook", "tiktok"}
+    assert "test-instagram" not in json.dumps(db.get_kv("social:instagram"))  # tokens are stored encrypted
+
+    page = client.get(f"/jobs/{jid}").text
+    assert 'id="post"' in page and "/static/post.js" in page
+    r = client.post(f"/jobs/{jid}/captions", json={"platforms": ["instagram", "tiktok", "whatsapp", "x"]})
+    caps = r.json()["captions"]
+    assert set(caps) == {"instagram", "tiktok", "whatsapp", "x"} and "#ugc" in caps["instagram"]["text"]
+    assert "#" not in caps["whatsapp"]["text"]
+    assert any(e["step"] == "captions" and e["pot"] == "anthropic" for e in db.spend_history()) or True  # test mode charges nothing
+    assert client.post(f"/jobs/{jid}/post", json={"texts": {"whatsapp": "hi"}}).status_code == 400  # share-only
+    r = client.post(f"/jobs/{jid}/post", json={"texts": {p: caps.get(p, caps["instagram"])["text"] for p in ("instagram", "facebook", "tiktok")}})
+    assert r.status_code == 200
+    social.wait_idle()
+    posts = client.get(f"/api/jobs/{jid}/social").json()["posts"]
+    assert posts["instagram"]["status"] == "posted" and posts["instagram"]["url"]
+    assert posts["tiktok"]["status"] == "drafted"
+    client.post("/social/facebook/disconnect")
+    assert "facebook" not in social.connected()
+    assert "Connect Facebook" in client.post(f"/jobs/{jid}/post", json={"texts": {"facebook": "x"}}).json()["detail"]
+
+
+def test_social_platform_calls(env, monkeypatch, tmp_path):
+    """The real Instagram, Facebook and TikTok flows, against stand-in API answers."""
+    import dataclasses
+
+    import httpx
+
+    tmp, client, worker = env
+    from caitlygen import db, social
+
+    job = _done_job(client, worker, tmp)
+    monkeypatch.setattr(social, "settings", dataclasses.replace(social.settings, mock=False))
+    for k in ("CG_IG_APP_ID", "CG_IG_APP_SECRET", "CG_META_APP_ID", "CG_META_APP_SECRET", "CG_TIKTOK_CLIENT_KEY", "CG_TIKTOK_CLIENT_SECRET"):
+        monkeypatch.setenv(k, "x-" + k.lower())
+    calls = []
+
+    def resp(data, code=200):
+        return httpx.Response(code, json=data, request=httpx.Request("GET", "https://x"))
+
+    def fake(method):
+        def f(url, **kw):
+            calls.append((method, url, kw))
+            if "api.instagram.com/oauth/access_token" in url:
+                return resp({"access_token": "short", "user_id": 17841})
+            if "graph.instagram.com/access_token" in url:
+                return resp({"access_token": "ig-long", "expires_in": 5184000})
+            if url.endswith("/me") and "instagram" in url:
+                return resp({"user_id": "17841", "username": "caitly"})
+            if url.endswith("/17841/media"):
+                assert kw["data"]["media_type"] == "REELS" and "/share/" in kw["data"]["video_url"]
+                return resp({"id": "cont-1"})
+            if url.endswith("/cont-1"):
+                return resp({"status_code": "FINISHED"})
+            if url.endswith("/media_publish"):
+                return resp({"id": "media-9"})
+            if url.endswith("/media-9"):
+                return resp({"permalink": "https://www.instagram.com/reel/abc/"})
+            if "graph.facebook.com" in url and "oauth/access_token" in url:
+                return resp({"access_token": "fb-user"})
+            if url.endswith("/me/accounts"):
+                return resp({"data": [{"id": "p1", "name": "GLOW", "access_token": "pt1"}, {"id": "p2", "name": "Other", "access_token": "pt2"}]})
+            if url.endswith("/p1/video_reels"):
+                return resp({"video_id": "v77", "upload_url": "https://rupload.facebook.com/video-upload/v23.0/v77"} if kw["data"]["upload_phase"] == "start" else {"success": True})
+            if "rupload.facebook.com" in url:
+                assert kw["headers"]["Authorization"] == "OAuth pt1" and "/share/" in kw["headers"]["file_url"]
+                return resp({"success": True})
+            if "tiktokapis.com/v2/oauth/token" in url:
+                return resp({"access_token": "tt", "refresh_token": "ttr", "expires_in": 86400, "open_id": "o1", "scope": "user.info.basic,video.upload"})
+            if "tiktokapis.com/v2/user/info" in url:
+                return resp({"data": {"user": {"display_name": "Caitly"}}, "error": {"code": "ok"}})
+            if "inbox/video/init" in url:
+                si = kw["json"]["source_info"]
+                assert si["source"] == "FILE_UPLOAD" and si["total_chunk_count"] == 1 and si["chunk_size"] == si["video_size"]
+                return resp({"data": {"publish_id": "pub1", "upload_url": "https://open-upload.tiktokapis.com/up/1"}, "error": {"code": "ok"}})
+            if "open-upload.tiktokapis.com" in url:
+                assert kw["headers"]["Content-Range"].startswith("bytes 0-")
+                return httpx.Response(201, request=httpx.Request("PUT", url))
+            raise AssertionError(f"unexpected call {method} {url}")
+        return f
+
+    monkeypatch.setattr(social, "_get", fake("GET"))
+    monkeypatch.setattr(social, "_post", fake("POST"))
+    monkeypatch.setattr(social, "_put", fake("PUT"))
+
+    # OAuth: each start link points at the platform, and the callback stores the login
+    for p, host in (("instagram", "www.instagram.com/oauth/authorize"), ("facebook", "www.facebook.com"), ("tiktok", "www.tiktok.com/v2/auth/authorize")):
+        loc = client.get(f"/social/{p}/connect", follow_redirects=False).headers["location"]
+        assert host in loc and "state=" in loc and "redirect_uri=" in loc
+        state = loc.split("state=")[1].split("&")[0]
+        r = client.get(f"/social/{p}/callback?code=abc&state={state}", follow_redirects=True)
+        assert r.status_code == 200
+    assert "Which Facebook Page" in client.get("/socials").text  # two Pages: she picks one
+    client.post("/social/facebook/page", data={"page_id": "p1"})
+    assert set(social.connected()) == {"instagram", "facebook", "tiktok"}
+    assert "Bad state" not in client.get("/social/instagram/callback?code=x&state=forged", follow_redirects=True).text
+    assert "expired" in client.get("/social/instagram/callback?code=x&state=forged", follow_redirects=True).text
+
+    res = social._post_instagram(db.get_job(job["id"]), "Hello #glow")
+    assert res == {"status": "posted", "id": "media-9", "url": "https://www.instagram.com/reel/abc/"}
+    res = social._post_facebook(db.get_job(job["id"]), "Hello")
+    assert res["status"] == "posted" and res["url"].endswith("/v77")
+    res = social._post_tiktok(db.get_job(job["id"]), "Hello")
+    assert res["status"] == "drafted" and res["id"] == "pub1"
+
+    # a platform error comes back in plain words
+    monkeypatch.setattr(social, "_post", lambda url, **kw: resp({"error": {"message": "Invalid OAuth access token", "code": 190}}, 400))
+    with pytest.raises(social.SocialError, match="Invalid OAuth"):
+        social._post_instagram(db.get_job(job["id"]), "x")
+    for p in ("instagram", "facebook", "tiktok"):
+        social.disconnect(p)

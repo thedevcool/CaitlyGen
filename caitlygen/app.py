@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import dataclasses
+
+import anyio
 import json
 import logging
 import os
@@ -21,7 +23,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
 
-from . import apprentice, costs, db, learning, music, umi, vault, worker
+from . import apprentice, costs, db, learning, music, social, umi, vault, worker
 from .config import settings
 from .pipeline import edit, images, media
 from .providers import assistant, fal, llm
@@ -38,7 +40,7 @@ MAX_PRODUCTS = 6
 _basic = HTTPBasic(auto_error=False)
 AUTH_COOKIE = "cg_auth"
 AUTH_DAYS = 180
-OPEN_PATHS = ("/login", "/logout", "/manifest.webmanifest", "/sw.js", "/offline")
+OPEN_PATHS = ("/login", "/logout", "/manifest.webmanifest", "/sw.js", "/offline", "/privacy", "/terms", "/data-deletion")
 OPEN_PREFIXES = ("/share/",)  # signed, expiring links for Umi AI (checked in the route)
 
 
@@ -454,6 +456,129 @@ def _job_or_404(job_id: str) -> dict:
     return job
 
 
+# ------------------------------------------------------------------ socials
+@app.get("/socials")
+def socials_page(request: Request, msg: str = "", err: str = ""):
+    return TEMPLATES.TemplateResponse(request, "socials.html", {
+        "platforms": social.status(), "pages": social.page_choices(), "msg": msg[:200], "err": err[:300],
+        "remaining": costs.balance(), "credit": costs.credit(), "mock": settings.mock, "active": "socials",
+    })
+
+
+@app.get("/social/{platform}/connect")
+def social_connect(platform: str):
+    try:
+        return RedirectResponse(social.start_url(platform), status_code=303)
+    except social.SocialError as e:
+        return RedirectResponse(f"/socials?err={quote(str(e))}", status_code=303)
+
+
+@app.get("/social/{platform}/callback")
+def social_callback(platform: str, code: str = "", state: str = "", error: str = "", error_description: str = "",
+                    error_reason: str = ""):
+    if error:
+        why = error_description or error_reason or error
+        return RedirectResponse(f"/socials?err={quote('Sign-in was cancelled or refused: ' + why[:160])}", status_code=303)
+    try:
+        return RedirectResponse(f"/socials?msg={quote(social.finish(platform, code, state))}", status_code=303)
+    except social.SocialError as e:
+        return RedirectResponse(f"/socials?err={quote(str(e))}", status_code=303)
+
+
+@app.post("/social/facebook/page")
+def social_pick_page(page_id: str = Form(...)):
+    try:
+        return RedirectResponse(f"/socials?msg={quote(social.pick_page(page_id))}", status_code=303)
+    except social.SocialError as e:
+        return RedirectResponse(f"/socials?err={quote(str(e))}", status_code=303)
+
+
+@app.post("/social/{platform}/disconnect")
+def social_disconnect(platform: str):
+    if platform in social.PLATFORMS:
+        social.disconnect(platform)
+    return RedirectResponse(f"/socials?msg={quote('Disconnected.')}", status_code=303)
+
+
+@app.post("/jobs/{job_id}/captions")
+async def job_captions(job_id: str, request: Request):
+    """Claude writes the post for each chosen platform (~$0.03 from the Anthropic pot)."""
+    job = _job_or_404(job_id)
+    if job["status"] != "done":
+        raise HTTPException(409, "Captions are written once the video is finished.")
+    body = await request.json()
+    allowed = list(social.PLATFORMS) + list(social.SHARE_ONLY)
+    platforms = [p for p in allowed if p in (body.get("platforms") or [])]
+    if not platforms:
+        raise HTTPException(400, "Pick at least one platform.")
+    d = job["data"]
+    script = d.get("script") or {}
+    price = settings.prices.captions_per_call
+
+    def write():
+        costs.check(price, "Writing the captions", "anthropic")
+        pack = llm.social_captions(platforms, (script.get("title") or vault.title(job)), job["brief"],
+                                   " ".join(x.get("say", "") for x in script.get("segments", [])), d.get("plan") or {},
+                                   social.history())
+        costs.charge(job_id, "captions", price)
+        return pack
+    try:
+        pack = await anyio.to_thread.run_sync(write)
+    except costs.BudgetExceeded as e:
+        raise HTTPException(402, str(e))
+    except Exception as e:  # noqa: BLE001 - shown to her in plain words
+        log.warning("Captions for %s failed: %s", job_id, e)
+        raise HTTPException(502, "The caption writer didn't answer just now. Try again in a moment.")
+    fresh = db.get_job(job_id)
+    data = fresh["data"]
+    caps = data.setdefault("social", {}).setdefault("captions", {})
+    out = {}
+    for c in pack.posts:
+        item = c.model_dump()
+        item["text"] = social.compose(item)
+        caps[c.platform] = item
+        out[c.platform] = item
+    db.update_job(job_id, data=data)
+    return JSONResponse({"captions": out})
+
+
+@app.post("/jobs/{job_id}/post")
+async def job_post(job_id: str, request: Request):
+    job = _job_or_404(job_id)
+    if job["status"] != "done":
+        raise HTTPException(409, "Post a video once it's finished.")
+    body = await request.json()
+    texts = {p: str(t)[:2200] for p, t in (body.get("texts") or {}).items() if p in social.PLATFORMS}
+    if not texts:
+        raise HTTPException(400, "Pick at least one connected platform.")
+    missing = [social.PLATFORMS[p]["label"] for p in texts if p not in social.connected()]
+    if missing:
+        raise HTTPException(400, f"Connect {', '.join(missing)} on the Socials page first.")
+    social.post(job_id, texts)
+    return JSONResponse({"posts": (db.get_job(job_id)["data"].get("social") or {}).get("posts", {})})
+
+
+@app.get("/api/jobs/{job_id}/social")
+def job_social(job_id: str):
+    job = _job_or_404(job_id)
+    return JSONResponse((job["data"].get("social") or {}) | {"connected": social.connected()})
+
+
+@app.get("/privacy")
+def privacy_page(request: Request):
+    return TEMPLATES.TemplateResponse(request, "legal.html", {"kind": "privacy"})
+
+
+@app.get("/terms")
+def terms_page(request: Request):
+    return TEMPLATES.TemplateResponse(request, "legal.html", {"kind": "terms"})
+
+
+@app.get("/data-deletion")
+def data_deletion_page(request: Request):
+    return TEMPLATES.TemplateResponse(request, "legal.html", {"kind": "deletion"})
+
+
 @app.get("/videos/{job_id}")
 def video_link(job_id: str):
     """The stable link Umi AI hands out: a draft opens in the Studio, anything else on its page."""
@@ -516,6 +641,8 @@ def job_page(request: Request, job_id: str):
                "sticker": edit.STICKERS, "sticker_pos": edit.STICKER_POS, "sfx": edit.SFX},
         "backgrounds": edit.BACKGROUNDS, "colours": edit.COLOURS,
         "umi_chat": umi.chat_url(job_id) if job["status"] == "done" else "",
+        "socials": social.status() if job["status"] == "done" else [], "share_only": social.SHARE_ONLY,
+        "caption_price": settings.prices.captions_per_call,
     })
 
 
