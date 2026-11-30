@@ -273,6 +273,10 @@ Then set `APPRENTICE_MODEL` in `.env` if you picked a different size, and restar
 
 It can't see images, so its script drafts work from the brief, the research notes and the product photo labels. The paid AI sees the photos. The small model is plain text-in, JSON-out, chosen to be reliable at small sizes. A DeepSeek-R1 distill would also work (`APPRENTICE_MODEL=deepseek-r1:1.5b`), but it's slower and less reliable at producing JSON.
 
+## Umi, the in-app chat
+
+The chat button opens **Umi**. With an Anthropic key and credit in the Anthropic pot, it runs on Claude (`claude-opus-5-5`, low effort, cached system prompt) with read-only tools over her studio (videos, drafts and Umi AI's plan for them, projects, playbook) and one proposal tool: `propose_image` shows a card with the prompt and cost, and only her tap starts it. Each message is priced from its token counts and charged to the Anthropic pot ("Umi chat"). Without a key, with less than $0.25 left in that pot, or if Claude can't answer, the free open-source guide answers instead. `CG_ASSISTANT_ENGINE=free` keeps it on the free model; `CG_ASSISTANT_CLAUDE_MODEL` changes the model.
+
 ## Socials: post finished videos (TikTok, Instagram, Facebook, WhatsApp)
 
 On a finished video, **Post it** lets you tick platforms; Claude writes a post for each one (about $0.03 from the Anthropic pot: hook-first caption, hashtags, Instagram first comment and alt text, a suggested time, a tip), you edit, then send.

@@ -407,6 +407,7 @@ def images_page(request: Request):
 
 @app.post("/images")
 def images_create(
+    request: Request,
     kind: str = Form("free"),
     prompt: str = Form(""),
     quality: str = Form("best"),
@@ -431,8 +432,12 @@ def images_create(
             raise HTTPException(400, "Describe the image you want.")
     count = max(1, min(count, 4))
     opts = {"quality": "fast" if quality == "fast" else "best", "aspect": aspect if aspect in fal.ASPECTS else ""}
+    ids = []
     for _ in range(count):
-        images.submit(db.create_image(kind, prompt, refs, opts))
+        ids.append(db.create_image(kind, prompt, refs, opts))
+        images.submit(ids[-1])
+    if "application/json" in (request.headers.get("accept") or ""):  # from Umi's card in the chat
+        return JSONResponse({"ids": ids})
     return RedirectResponse("/images", status_code=303)
 
 

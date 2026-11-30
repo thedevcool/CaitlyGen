@@ -159,6 +159,20 @@ def chat(history: list[dict], page_context: str) -> Iterator[tuple[str, str]]:
         yield "model", "test mode"
         yield from _mock(history[-1]["content"], page_context.splitlines()[0] if page_context else "a page")
         return
+    from . import umi_chat
+    ok, _why = umi_chat.available()
+    if ok:  # Umi on Claude: reads her studio with tools; falls back to the free model if it can't answer
+        said = False
+        for kind, data in umi_chat.chat(history, page_context, GUIDE):
+            if kind == "error" and not said:
+                log.warning("Claude chat unavailable, using the free model: %s", data)
+                break
+            said = said or kind in ("text", "action")
+            yield kind, data
+        else:
+            return
+        if said:
+            return
     if not configured():
         yield "error", ("The guide isn't set up yet. Add a free OpenRouter key as ASSISTANT_API_KEY in the server's "
                         ".env (see the README), then restart CaitlyGen.")

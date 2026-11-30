@@ -63,8 +63,8 @@
     {% if charges %}
     <div class="rows">
       {% for ch in charges %}
-      {% set name = {'script':'Script','transcribe':'Voice note','voice':'Voice','avatar':'Lip-sync','research':'Online research','scene':'Scene shot','image':'Image','learn':'Learning','director':'Director','music':'Music track','cutout':'AI cut-out'}.get(ch.step, ch.step) %}
-      <div class="row-item"><a href="{{ '/images' if ch.job_id.startswith('image:') else ('/' if ch.job_id.startswith('music:') else '/jobs/' ~ ch.job_id) }}">{{ name }}</a>
+      {% set name = {'script':'Script','transcribe':'Voice note','voice':'Voice','avatar':'Lip-sync','research':'Online research','scene':'Scene shot','image':'Image','learn':'Learning','director':'Director','music':'Music track','cutout':'AI cut-out','captions':'Social captions','assistant':'Umi chat'}.get(ch.step, ch.step) %}
+      <div class="row-item"><a href="{{ '/images' if ch.job_id.startswith('image:') else ('/' if ch.job_id.startswith(('music:', 'chat:')) else '/jobs/' ~ ch.job_id) }}">{{ name }}</a>
         <span style="display:flex;gap:10px;align-items:center"><span class="pot-tag {{ ch.pot }}">{{ 'fal.ai' if ch.pot == 'fal' else 'Anthropic' }}</span><span class="amt">−${{ '%.3f' % ch.usd }}</span></span></div>
       {% endfor %}
     </div>

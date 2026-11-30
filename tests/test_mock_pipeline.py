@@ -1153,3 +1153,94 @@ def test_social_platform_calls(env, monkeypatch, tmp_path):
         social._post_instagram(db.get_job(job["id"]), "x")
     for p in ("instagram", "facebook", "tiktok"):
         social.disconnect(p)
+
+
+def test_umi_chat_on_claude_reads_studio_and_proposes(env, monkeypatch):
+    """Umi on Claude: looks up a draft with tools, proposes a presenter (a card she must tap), charges the Anthropic pot."""
+    import dataclasses
+    from types import SimpleNamespace as NS
+
+    import anthropic
+
+    tmp, client, worker = env
+    from caitlygen import costs, db
+    from caitlygen.providers import assistant, umi_chat
+
+    jid = db.create_job("photo", "30s ad for GLOW shea butter, dry winter skin.", {
+        "title": "Shea winter ad", "from_umi_ai": True, "notes": "Hook on the pain.",
+        "plan": {"product": "GLOW shea butter", "audience": "women 25-40 with dry skin", "angle": "winter rescue", "tags": []}},
+        status="draft")
+    info = json.loads(umi_chat.run_tool("get_video", {"video_id": jid})[0])
+    assert info["umi_plan"]["audience"] == "women 25-40 with dry skin" and info["presenter"] == "not added yet"
+    assert json.loads(umi_chat.run_tool("list_videos", {"status": "draft"})[0])["videos"][0]["video_id"] == jid
+    assert "error" in json.loads(umi_chat.run_tool("get_video", "not-a-dict")[0])
+
+    rounds = [
+        # round 1: thinks, looks up the draft, proposes a presenter
+        ([("thinking_delta", "thinking", "Check the draft."), ("text_delta", "text", "Let me look.")],
+         [NS(type="tool_use", id="t1", name="get_video", input={"video_id": jid}),
+          NS(type="tool_use", id="t2", name="propose_image", input={"kind": "presenter", "prompt": "A woman in her early 30s, cosy knit, warm kitchen", "video_id": jid})],
+         "tool_use"),
+        ([("text_delta", "text", " Tap Make it on the card.")], [], "end_turn"),
+    ]
+    calls = []
+
+    class Stream:
+        def __init__(self, n, kw):
+            self.n, self.kw = n, kw
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def __iter__(self):
+            for dtype, field, val in rounds[self.n][0]:
+                yield NS(type="content_block_delta", delta=NS(type=dtype, **{field: val}))
+
+        def get_final_message(self):
+            deltas, tools, stop = rounds[self.n]
+            content = [NS(type="text", text="".join(v for d, f, v in deltas if f == "text"))] + tools
+            return NS(content=content, stop_reason=stop, usage=NS(input_tokens=3000, output_tokens=400,
+                                                                  cache_creation_input_tokens=0, cache_read_input_tokens=0))
+
+    class FakeClient:
+        def __init__(self, *a, **k):
+            self.beta = NS(messages=NS(stream=self._stream))
+
+        def _stream(self, **kw):
+            calls.append({**kw, "messages": list(kw["messages"])})  # a snapshot: later rounds append to the list
+            return Stream(len(calls) - 1, kw)
+
+    monkeypatch.setattr(anthropic, "Anthropic", FakeClient)
+    monkeypatch.setattr(umi_chat, "settings", dataclasses.replace(umi_chat.settings, mock=False))
+    monkeypatch.setattr(assistant, "settings", dataclasses.replace(assistant.settings, mock=False))
+    monkeypatch.setattr(costs, "settings", dataclasses.replace(costs.settings, mock=False))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    client.post("/wallet", data={"action": "set", "usd": "50", "pot": "anthropic"})
+    before = costs.pot_balance("anthropic")
+
+    out = list(assistant.chat([{"role": "user", "content": "Make a presenter for the Umi draft"}], "Page: /"))
+    kinds = [k for k, _ in out]
+    assert ("model", "Claude") in out and "think" in kinds
+    action = json.loads(next(d for k, d in out if k == "action"))
+    assert action["kind"] == "presenter" and action["draft_id"] == jid and action["cost"] == pytest.approx(0.04)
+    assert "Tap Make it" in "".join(d for k, d in out if k == "text")
+    assert calls[0]["model"] == "claude-opus-5-5" and calls[0]["fallbacks"] == "default"
+    assert calls[0]["messages"][-1]["role"] == "system" and "CURRENT PAGE" in calls[0]["messages"][-1]["content"]
+    assert [b["type"] for b in calls[1]["messages"][-1]["content"]] == ["tool_result", "tool_result"]
+    spent = before - costs.pot_balance("anthropic")
+    assert spent == pytest.approx(2 * (3000 * 4 + 400 * 20) / 1e6)  # priced from the token counts, Anthropic pot
+
+    # The card's button: images start and report their ids (nothing was made before the tap)
+    r = client.post("/images", data={"kind": "presenter", "prompt": action["prompt"], "quality": "best", "count": "1"},
+                    headers={"Accept": "application/json"})
+    assert r.status_code == 200 and len(r.json()["ids"]) == 1
+    page = client.get(f"/?draft={jid}&me={r.json()['ids'][0]}").text
+    assert "From Umi" in page and r.json()["ids"][0] in page  # the draft opens with the new presenter picked
+
+    # Low Anthropic credit (or Claude failing): the free guide answers instead
+    client.post("/wallet", data={"action": "set", "usd": "0.10", "pot": "anthropic"})
+    assert umi_chat.available() == (False, "Anthropic credit is low")
+    db.update_job(jid, status="failed", error="test cleanup")

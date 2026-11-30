@@ -1,4 +1,4 @@
-/* CaitlyGen guide: a small floating chatbot that knows the app and the page you're on. */
+/* Umi in the app: a floating chat that knows CaitlyGen and, on Claude, reads her studio and proposes actions she confirms. */
 (() => {
   const HKEY = 'cg-chat';
   const load = () => { try { return JSON.parse(localStorage.getItem(HKEY)) || []; } catch (e) { return []; } };
@@ -41,15 +41,15 @@
   if (!localStorage.getItem('cg-chat-opened')) fab.classList.add('hello');
 
   const panel = document.createElement('section');
-  panel.id = 'cg-chat'; panel.setAttribute('aria-label', 'Guide'); panel.hidden = true;
+  panel.id = 'cg-chat'; panel.setAttribute('aria-label', 'Umi'); panel.hidden = true;
   panel.innerHTML = `
-    <header><span class="dmark">✦</span><div><b>Guide</b><small id="cg-model">Free · open-source model</small></div>
+    <header><span class="dmark">✦</span><div><b>Umi</b><small id="cg-model">Your CaitlyGen helper</small></div>
       <button type="button" class="icon-btn" id="cg-tour-from-chat" title="Take the tour">?</button>
       <button type="button" class="icon-btn" id="cg-clear" title="New chat">↺</button>
       <button type="button" class="icon-btn" id="cg-close" title="Close">✕</button></header>
     <div class="cg-msgs" id="cg-msgs" aria-live="polite"></div>
     <div class="cg-sugs" id="cg-sugs"></div>
-    <form id="cg-form"><textarea id="cg-in" rows="1" placeholder="Ask anything about CaitlyGen…" maxlength="1500"></textarea>
+    <form id="cg-form"><textarea id="cg-in" rows="1" placeholder="Ask Umi anything…" maxlength="1500"></textarea>
       <button class="btn sm" aria-label="Send">→</button></form>`;
   document.body.append(fab, panel);
 
@@ -61,7 +61,7 @@
   }
   function paint() {
     msgs.innerHTML = '';
-    if (!history.length) bubble('bot', md("Hi! I'm your CaitlyGen guide. Ask me how to do anything, or why something didn't work. I can see which page you're on.\n\nNew here? [Take the tour](/?tour=1)."));
+    if (!history.length) bubble('bot', md("Hi, it's Umi! Ask me how to do anything, or about your own videos and the drafts I sent from our chat: I can look them up, and I can get things ready for you to make with one tap.\n\nNew here? [Take the tour](/?tour=1)."));
     history.forEach(m => bubble(m.role === 'user' ? 'me' : 'bot', m.role === 'user' ? `<p>${esc(m.content)}</p>` : md(m.content)));
     sugs.innerHTML = '';
     if (history.length < 2) suggestions().forEach(q => {
@@ -86,6 +86,48 @@
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(input.value); } });
   panel.querySelector('#cg-form').addEventListener('submit', e => { e.preventDefault(); send(input.value); });
 
+  // A card for something Umi proposes: nothing is made (or paid for) until she taps it.
+  function actionCard(a) {
+    const card = document.createElement('div');
+    card.className = 'cg-action';
+    if (a.type !== 'image') return card;
+    const cost = a.cost < 0.01 ? a.cost.toFixed(3) : a.cost.toFixed(2);
+    card.innerHTML = '<div class="cg-action-top"><b>✦ ' + esc(a.label) + (a.count > 1 ? ' × ' + a.count : '') + '</b>'
+      + '<span class="faint">about $' + cost + '</span></div>'
+      + '<textarea rows="3" aria-label="Prompt">' + esc(a.prompt) + '</textarea>'
+      + '<div class="cg-action-row"><button type="button" class="btn sm" data-go>Make it</button><span class="faint small" data-msg></span></div>'
+      + '<div class="cg-action-out"></div>';
+    const go = card.querySelector('[data-go]'), msg = card.querySelector('[data-msg]'), out = card.querySelector('.cg-action-out');
+    const useLink = id => {
+      if (a.kind !== 'presenter') return '<a class="linkish small" href="/images">Open in Images</a>';
+      const href = '/?' + (a.draft_id ? 'draft=' + encodeURIComponent(a.draft_id) + '&' : '') + 'me=' + encodeURIComponent(id) + '#composer';
+      return '<a class="btn sm" href="' + href + '">' + (a.draft_id ? 'Use for the draft' : 'Use as presenter') + '</a>';
+    };
+    go.onclick = async () => {
+      go.disabled = true; msg.textContent = 'Starting…';
+      const f = new FormData();
+      f.append('kind', a.kind); f.append('prompt', card.querySelector('textarea').value);
+      f.append('quality', a.quality); f.append('count', String(a.count));
+      try {
+        const r = await fetch('/images', { method: 'POST', body: f, headers: { Accept: 'application/json' } });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.detail || 'It didn’t start.');
+        msg.textContent = 'Making it… about 20 seconds.';
+        const poll = async () => {
+          const st = await (await fetch('/api/images?ids=' + d.ids.join(','))).json();
+          const done = d.ids.filter(i => st[i] && st[i].status === 'done');
+          const failed = d.ids.filter(i => st[i] && st[i].status === 'failed');
+          if (done.length + failed.length < d.ids.length) { setTimeout(poll, 3000); return; }
+          msg.textContent = failed.length ? failed.length + ' didn’t work: ' + ((st[failed[0]] || {}).error || '') : 'Ready.';
+          out.innerHTML = done.map(i => '<figure><img src="/images/' + encodeURIComponent(i) + '.jpg" alt=""><figcaption>' + useLink(i) + '</figcaption></figure>').join('');
+          msgs.scrollTop = msgs.scrollHeight;
+        };
+        setTimeout(poll, 4000);
+      } catch (e) { msg.textContent = e.message; go.disabled = false; }
+    };
+    return card;
+  }
+
   async function send(text) {
     text = (text || '').trim();
     if (!text || busy) return;
@@ -107,7 +149,8 @@
         while ((k = buf.indexOf('\n\n')) >= 0) {
           const line = buf.slice(0, k).replace(/^data:\s*/, ''); buf = buf.slice(k + 2);
           let ev; try { ev = JSON.parse(line); } catch (e) { continue; }
-          if (ev.t === 'model') panel.querySelector('#cg-model').textContent = `Free · ${ev.d}`;
+          if (ev.t === 'model') panel.querySelector('#cg-model').textContent = ev.d === 'Claude' ? 'Claude · can read your studio' : `Free · ${ev.d}`;
+          if (ev.t === 'action') { try { el.appendChild(actionCard(JSON.parse(ev.d))); } catch (e) {} }
           if (ev.t === 'think') { reasoning += ev.d; think.hidden = false; thinkBody.textContent = reasoning; }
           if (ev.t === 'text') { answer += ev.d; ans.innerHTML = md(answer) || ans.innerHTML; }
           if (ev.t === 'error') { failed = true; ans.innerHTML = `<p class="cg-err">${esc(ev.d)}</p>`; }
