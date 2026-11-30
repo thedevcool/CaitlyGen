@@ -1131,6 +1131,8 @@ def job_media(job_id: str, kind: str):
             if candidate and Path(candidate).exists():
                 path = Path(candidate)
                 break
+    elif kind == "clip" and job["mode"] == "video" and data.get("avatar"):  # her own clip, to preview before rendering
+        path = Path(data["avatar"])
     elif kind.startswith("product") and kind[7:].isdigit():
         products = data.get("products", [])
         i = int(kind[7:])

@@ -10,8 +10,18 @@
   <!-- Stage: the phone preview -->
   <aside class="stage fade" data-tab="video">
     <div class="phone {{ 'shimmer' if writing or rendering }}">
+      {% set last = versions[-1] if versions else None %}
       {% if s == 'done' %}
         <video src="/files/{{ job.id }}/final.mp4" poster="/media/{{ job.id }}/poster" controls playsinline></video>
+      {% elif s in ('review', 'failed') and last %}
+        <video src="/jobs/{{ job.id }}/v/{{ last.n }}.mp4" poster="/jobs/{{ job.id }}/v/{{ last.n }}.jpg" controls playsinline></video>
+        <span class="stage-tag">Last render · v{{ last.n }}</span>
+      {% elif s in ('review', 'failed') and job.mode == 'video' %}
+        <video src="/media/{{ job.id }}/clip" poster="/media/{{ job.id }}/poster" controls playsinline preload="metadata"></video>
+        <span class="stage-tag">Your clip · not rendered yet</span>
+      {% elif s in ('review', 'failed') %}
+        <img src="/media/{{ job.id }}/poster" alt="" onerror="this.style.display='none'">
+        <span class="stage-tag">Your photo · not rendered yet</span>
       {% else %}
         <img src="/media/{{ job.id }}/poster" alt="" onerror="this.style.display='none'">
         {% if writing or rendering %}
@@ -34,6 +44,13 @@
       Download · {{ job.data.seconds }}s
     </a>
     {% if umi_chat %}<a class="btn ghost umi-send" href="{{ umi_chat }}" target="_blank" rel="noopener"><span class="umi-dot" aria-hidden="true"></span>Send to Umi</a>{% endif %}
+    {% endif %}
+    {% if s == 'review' %}
+    <div class="panel next-step">
+      <b>✦ Script ready</b>
+      <p class="small muted" style="margin:4px 0 10px">The video isn't made yet. Check the script, then tap <b>Render video</b>{% if estimate %} (about ${{ '%.2f' % estimate.total }}){% endif %}. You'll get an email when it's done.</p>
+      <button type="button" class="btn sm" data-goto-tab="script">Check the script <span class="arrow">→</span></button>
+    </div>
     {% endif %}
   </aside>
 
@@ -206,6 +223,11 @@
     try { sessionStorage.setItem('cg-tab-{{ job.id }}', k); } catch (e) {}
   }
   tabs.forEach(t => t.onclick = () => { show(t.dataset.go); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  document.querySelectorAll('[data-goto-tab]').forEach(b => b.onclick = () => {
+    const k = b.dataset.gotoTab;
+    if (mq.matches) { show(k); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    else (document.getElementById('lines') || document.getElementById('sf'))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
   mq.addEventListener('change', () => show(document.querySelector('.jtabs [aria-selected=true]')?.dataset.go || start));
   show(start === 'edit' ? 'edit' : start);
 })();

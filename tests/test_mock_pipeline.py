@@ -1244,3 +1244,18 @@ def test_umi_chat_on_claude_reads_studio_and_proposes(env, monkeypatch):
     client.post("/wallet", data={"action": "set", "usd": "0.10", "pot": "anthropic"})
     assert umi_chat.available() == (False, "Anthropic credit is low")
     db.update_job(jid, status="failed", error="test cleanup")
+
+
+def test_preview_before_rendering_is_clear(env):
+    """At 'script ready', the preview plays her clip, says it isn't rendered yet, and points to the next step."""
+    tmp, client, worker = env
+    from caitlygen import db
+
+    r = client.post("/jobs", files=[("avatar", ("me.mp4", (tmp / "me.mp4").read_bytes()))],
+                    data={"brief": "Shea butter ad.", "target_seconds": "15"}, follow_redirects=False)
+    jid = r.headers["location"].rsplit("/", 1)[1]
+    assert _run_until(worker, "review", db, jid)["status"] == "review"
+    page = client.get(f"/jobs/{jid}").text
+    assert f'/media/{jid}/clip' in page and "not rendered yet" in page and "Script ready" in page and "data-goto-tab" in page
+    clip = client.get(f"/media/{jid}/clip")
+    assert clip.status_code == 200 and len(clip.content) > 1000
