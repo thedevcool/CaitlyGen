@@ -93,7 +93,8 @@ class Settings:
     gift_to: str = os.getenv("CG_GIFT_TO", "Oméa")
     gift_from: str = os.getenv("CG_GIFT_FROM", "")
     gift_message: str = os.getenv("CG_GIFT_MESSAGE", (
-        "Happy birthday! I made you something.\n"
+        "I see how you have to combine different tools to make AI UGC, but stress is what I never want my love to go through....\n"
+        "So I made you something.\n"
         "This little studio is all yours: say an idea however it comes out, and Umi helps you turn it into a video ad in minutes.\n"
         "Here's to your ideas, your work, and your best year yet."
     )).replace("\\n", "\n")
