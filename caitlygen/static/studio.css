@@ -1509,7 +1509,22 @@ body.pop-open { overflow: hidden; }
 .pp-ready { position: sticky; bottom: 0; width: min(460px, 100%); display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 12px 14px; border-radius: 18px; background: #1d140f; border: 1px solid rgba(143,227,176,.45); color: #8fe3b0; animation: pp-up .4s var(--ease); }
 .pp-ready[hidden] { display: none; }
-.play-wait { margin-top: 14px; }
+.phone .veil .play-wait { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 28px);
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 12px; border-radius: 999px; cursor: pointer; text-align: left;
+  background: rgba(20, 14, 11, .72); border: 1px solid rgba(255, 179, 138, .35); color: var(--ink); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 8px 24px rgba(0,0,0,.35); animation: pw-in .5s var(--ease) .6s both; -webkit-tap-highlight-color: transparent; }
+.pw-tiles { display: flex; gap: 3px; flex: none; }
+.pw-tiles i { width: 12px; height: 12px; display: block; animation: pw-bob 1.6s ease-in-out infinite; }
+.pw-tiles i.k-coral { border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffc4a6, #ff7a45 60%, #e2501f); }
+.pw-tiles i.k-gold { clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); background: #ffc56b; }
+.pw-tiles i.k-mint { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); background: #8fe3b0; }
+.pw-tiles i:nth-child(2) { animation-delay: .2s; } .pw-tiles i:nth-child(3) { animation-delay: .4s; }
+.pw-text { display: grid; line-height: 1.15; min-width: 0; }
+.pw-text b { font-size: 14px; font-weight: 600; white-space: nowrap; }
+.pw-text small { font-size: 11px; color: #c9a58f; white-space: nowrap; }
+.pw-go { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: var(--ink); color: #0a0a0a; }
+@keyframes pw-in { from { opacity: 0; transform: translate(-50%, 10px); } }
+@keyframes pw-bob { 50% { transform: translateY(-3px); } }
 @keyframes pp-say { 0% { opacity: 0; transform: translateY(8px) scale(.9); } 15%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-6px); } }
 @keyframes pp-jump { 40% { transform: translateY(-14px) scale(1.06); } }
 @keyframes pp-arm-l { 50% { transform: rotate(50deg); } } @keyframes pp-arm-r { 50% { transform: rotate(-50deg); } }

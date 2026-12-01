@@ -29,8 +29,12 @@
           <div>
             <div class="spinner"></div>
             <p id="stage-label">{{ 'Writing your script' if writing else 'In the edit' }}</p>
-            <button type="button" class="btn sm ghost play-wait" onclick="window.CaitlyGame && CaitlyGame.open()">▶ Play Umi Pop while you wait</button>
           </div>
+          <button type="button" class="play-wait" onclick="window.CaitlyGame && CaitlyGame.open()">
+            <span class="pw-tiles" aria-hidden="true"><i class="k-coral"></i><i class="k-gold"></i><i class="k-mint"></i></span>
+            <span class="pw-text"><b>Play Umi Pop</b><small>while you wait</small></span>
+            <span class="pw-go" aria-hidden="true">▶</span>
+          </button>
         </div>
         {% endif %}
       {% endif %}
