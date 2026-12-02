@@ -39,6 +39,27 @@
   </div>
 </form>
 
+<section class="panel sk-else{{ ' fade fade-2' if not embed }}" aria-labelledby="sk-else-title">
+  <div class="sk-else-head">
+    <b id="sk-else-title">More free sites</b>
+    <small class="muted">Browse them in a new tab. Found one? Bring it back here with its link, or download it and add it from your phone.</small>
+  </div>
+  <div class="sk-sites">
+    {% for b in browse %}<a class="sk-site" href="{{ b.url }}" target="_blank" rel="noopener"><b>{{ b.name }}</b><small>{{ b.what }}</small><span aria-hidden="true">↗</span></a>{% endfor %}
+  </div>
+  <form id="sk-link" class="sk-row">
+    <input class="input" type="url" name="url" placeholder="Paste a link here" aria-label="Paste a link" autocomplete="off" inputmode="url">
+    <button class="btn sm">Add</button>
+  </form>
+  <label class="sk-upload">
+    <input type="file" id="sk-file" accept="image/*,video/*" hidden>
+    <span class="sk-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V5m0 0-4.5 4.5M12 5l4.5 4.5"/><path d="M5 19h14"/></svg></span>
+    <span class="sk-tx"><b>Add from your phone</b><small>A photo or video you downloaded from a free site</small></span>
+    <span class="sk-go" aria-hidden="true">→</span>
+  </label>
+  <p class="small" id="sk-else-msg" aria-live="polite"></p>
+</section>
+
 <div id="sk-notes" class="sk-notes" aria-live="polite"></div>
 <div id="sk-results" class="sk-grid" aria-live="polite"></div>
 <div class="sk-more"><button type="button" class="btn ghost" id="sk-more" hidden>Show more</button></div>
@@ -55,14 +76,14 @@
   </div>
 </section>
 
-{% set setup = sources.values() | rejectattr('ready') | list %}
+{% set setup = sources.values() | rejectattr('ready') | rejectattr('name', 'equalto', 'Pexels') | list %}
 {% if setup and not embed %}
 <details class="panel more sk-setup fade fade-3">
   <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>Turn on more free sites</summary>
   <ol class="small muted" style="margin:12px 0 0;padding-left:20px;display:grid;gap:6px">
     {% for s in setup %}<li><b>{{ s.name }}</b>: make a free account, get the key at {{ s.get }}, then put it in the server's <code>.env</code> as <code>{{ s.env }}=…</code> and restart CaitlyGen.</li>{% endfor %}
   </ol>
-  <p class="small faint" style="margin:10px 0 0">Openverse works with no key (photos only). Videos come from Pexels and Pixabay.</p>
+  <p class="small faint" style="margin:10px 0 0">Openverse works with no key (photos only). Pexels isn't giving out new keys, so for Pexels use <b>More free sites</b> above: paste a Pexels link, or download and add from your phone.</p>
 </details>
 {% endif %}
 
@@ -91,5 +112,5 @@
 {% endblock %}
 {% block scripts %}
 <script>window.SK = {{ {'embed': embed, 'job': job.id if job else '', 'mock': mock} | tojson }};</script>
-<script src="/static/stock.js?v=3" defer></script>
+<script src="/static/stock.js?v=4" defer></script>
 {% endblock %}

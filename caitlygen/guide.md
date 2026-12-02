@@ -59,7 +59,8 @@ CaitlyGen is a personal studio for short UGC-style video ads (TikTok, Reels, Sho
 - Everything you use is saved under **Saved to your library** for next time (videos are kept as upright clips up to 30 seconds). Free, no credit used. A video takes about 20 seconds to fetch.
 - Stock people are never used as the presenter (the person who speaks the ad): a real stranger would appear to recommend a product they never used, and the sites forbid it. The presenter is you, or a made-up person from Images → Presenter.
 - Licences: Pexels and Pixabay need no credit. Some Openverse photos (Creative Commons) ask for a credit line: the preview says so, and **Copy** puts it on your clipboard for your caption.
-- Videos come from Pexels and Pixabay, which each need a free key in the server's .env (PEXELS_API_KEY, PIXABAY_API_KEY); without them only Openverse photos show, and the page explains how to turn the others on.
+- Search covers Pixabay (photos and videos, needs a free key in the server's .env: PIXABAY_API_KEY), Openverse (photos, no key) and Pexels (only with a PEXELS_API_KEY; Pexels has paused new keys).
+- **More free sites** (in the library, under the search): buttons open Pexels, Pixabay, Mixkit, Coverr and Unsplash in a new tab (they can't be shown inside the app). Found something? Either **paste its link** (a Pexels or Pixabay page link works as is; for other sites long-press the video or photo and choose Copy video address / Copy image address), or tap **Download** on that site and then **Add from your phone**. Either way it lands in your library with the same options: product, cutaway, background.
 
 ## Learning
 - After you approve an edited script or rate a video, CaitlyGen updates its playbook. New scripts use it plus your best-performing scripts. You can add your own rules (never changed by the app), edit or delete lessons, pause, or reset.

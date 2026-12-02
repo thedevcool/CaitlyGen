@@ -1352,3 +1352,21 @@ def test_free_library_suggestions(env):
     d = client.get("/api/stock/suggest", params={"q": "30 seconds for my shea butter, dry skin"}).json()
     assert d["theme"] == "shea butter dry"  # her idea's words steer it
     assert "sugg-row" in client.get("/").text
+
+
+
+def test_free_library_links_and_uploads(env):
+    tmp, client, _ = env
+    r = client.post("/api/stock/link", data={"url": "https://www.pexels.com/photo/woman-holding-cream-12345678/"})
+    assert r.status_code == 200, r.text
+    a = r.json()
+    assert a["kind"] == "photo" and "Pexels" in a["credit"]
+    assert client.post("/api/stock/link", data={"url": "https://www.pexels.com/photo/woman-holding-cream-12345678/"}).json()["id"] == a["id"]
+    assert client.post("/api/stock/link", data={"url": "not a link"}).status_code == 400
+    r = client.post("/api/stock/upload", files={"file": ("dance.mp4", (tmp / "me.mp4").read_bytes())})
+    assert r.status_code == 200, r.text
+    v = r.json()
+    assert v["kind"] == "video" and v["title"] == "dance"
+    assert client.get(f"/stock/file/{v['id']}?poster=1").status_code == 200
+    page = client.get("/stock").text
+    assert "More free sites" in page and "mixkit.co" in page and "Add from your phone" in page

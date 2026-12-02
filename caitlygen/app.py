@@ -11,6 +11,7 @@ import os
 import secrets
 import shutil
 import time
+import uuid
 from urllib.parse import quote
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -431,7 +432,7 @@ def stock_page(request: Request, q: str = "", kind: str = "photo", embed: bool =
     target = db.get_job(job) if job else None
     return TEMPLATES.TemplateResponse(request, "stock.html", {
         "active": "images", "q": q[:120], "kind": "video" if kind == "video" else "photo", "embed": embed,
-        "job": target, "sources": stock.status(), "saved": db.list_stock(60),
+        "job": target, "sources": stock.status(), "saved": db.list_stock(60), "browse": stock.BROWSE,
         "in_progress": [j for j in db.list_jobs(20) if j["status"] in ("review", "done", "failed")][:6],
         "mock": settings.mock, "remaining": costs.balance(), "credit": costs.credit(),
     })
@@ -454,6 +455,33 @@ def stock_save(ref: str = Form(...)):
         a = stock.save(ref)
     except stock.StockError as e:
         raise HTTPException(400, str(e))
+    return JSONResponse(_stock_public(a))
+
+
+@app.post("/api/stock/link")
+def stock_link(url: str = Form(...)):
+    """A link copied from a free site (Pexels/Pixabay page, or any photo/video file address)."""
+    try:
+        a = stock.add_link(url)
+    except stock.StockError as e:
+        raise HTTPException(400, str(e))
+    return JSONResponse(_stock_public(a))
+
+
+@app.post("/api/stock/upload")
+def stock_upload(file: UploadFile = File(...), title: str = Form(""), credit: str = Form("")):
+    """A photo or video she downloaded from a free site, added from her phone."""
+    if not _has_file(file):
+        raise HTTPException(400, "Choose a photo or video.")
+    tmp_dir = settings.data_dir / "stock" / "incoming"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    tmp = _save(file, tmp_dir / uuid.uuid4().hex)
+    try:
+        a = stock.add_upload(tmp, title.strip() or Path(file.filename or "").stem.replace("-", " ")[:80], credit.strip())
+    except stock.StockError as e:
+        raise HTTPException(400, str(e))
+    finally:
+        tmp.unlink(missing_ok=True)
     return JSONResponse(_stock_public(a))
 
 

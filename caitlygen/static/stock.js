@@ -130,6 +130,42 @@
     } catch (e) { msg.textContent = e.message; }
   };
 
+  // ---- from elsewhere: a pasted link, or a file from her phone
+  const elseMsg = $('#sk-else-msg');
+  function added(a) {
+    elseMsg.textContent = '';
+    const it = { asset: a.id, kind: a.kind, title: a.title, credit: a.credit, license: a.license, page_url: a.page_url,
+                 seconds: a.seconds, credit_needed: a.credit_needed, thumb: `/stock/file/${a.id}?poster=1` };
+    const grid = document.querySelector('#sk-saved .sk-grid'), box = $('#sk-saved');
+    if (grid && !grid.querySelector(`[data-asset="${a.id}"]`)) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'sk-tile saved'; b.dataset.asset = a.id;
+      b.innerHTML = `<img src="/stock/file/${a.id}?poster=1" alt="">` + (a.kind === 'video' ? `<span class="sk-dur">▶ ${Math.round(a.seconds || 0)}s</span>` : '');
+      b.onclick = () => open(it); grid.prepend(b); box.hidden = false;
+    }
+    open(it);
+  }
+  $('#sk-link').addEventListener('submit', async e => {
+    e.preventDefault();
+    const url = e.target.url.value.trim(); if (!url) return;
+    elseMsg.textContent = 'Getting it… videos take about 20 seconds.';
+    try {
+      const r = await fetch('/api/stock/link', { method: 'POST', body: new URLSearchParams({ url }) });
+      const d = await r.json(); if (!r.ok) throw new Error(d.detail || 'That link didn’t work.');
+      e.target.url.value = ''; added(d);
+    } catch (err) { elseMsg.textContent = err.message; }
+  });
+  $('#sk-file').addEventListener('change', async e => {
+    const f = e.target.files[0]; if (!f) return;
+    elseMsg.textContent = `Adding ${f.name}… ` + (f.type.startsWith('video') ? 'a video takes a little while.' : '');
+    const body = new FormData(); body.append('file', f);
+    try {
+      const r = await fetch('/api/stock/upload', { method: 'POST', body });
+      const d = await r.json(); if (!r.ok) throw new Error(d.detail || 'That file didn’t work.');
+      added(d);
+    } catch (err) { elseMsg.textContent = err.message; }
+    e.target.value = '';
+  });
+
   // saved items open the same sheet
   document.querySelectorAll('.sk-tile.saved').forEach(b => b.onclick = () => open({
     asset: b.dataset.asset, kind: b.dataset.kind, title: b.dataset.title, credit: b.dataset.credit, license: b.dataset.license,

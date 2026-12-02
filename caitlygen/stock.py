@@ -11,6 +11,7 @@ Stock people are never offered as the presenter: a real stranger must not appear
 """
 from __future__ import annotations
 
+import hashlib
 import ipaddress
 import logging
 import os
@@ -201,7 +202,8 @@ def search(q: str, kind: str = "photo", source: str = "all", page: int = 1, port
     ready = [s for s in names if available(s)]
     for s in names:
         if s not in ready:
-            notes[s] = f"Add a free {SOURCES[s]['name']} key to search it ({SOURCES[s]['env']})."
+            if s != "pexels":  # Pexels isn't issuing new keys: its links and the browse buttons cover it
+                notes[s] = f"Add a free {SOURCES[s]['name']} key to search it ({SOURCES[s]['env']})."
     per = 24 if len(ready) == 1 else 12
     results: dict[str, list[dict]] = {}
 
@@ -273,8 +275,8 @@ def _resolve(ref: str) -> tuple[dict, str]:
         raise StockError("Unknown source.")
     if kind not in ("photo", "video") or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", sid):
         raise StockError("That isn't a free-library item.")
-    if source == "mock":
-        return _mock(sid, kind, 1, 1, True)[0] | {"ref": ref}, ""
+    if settings.mock:  # tests: never reach the real sites
+        return _mock(sid, kind, 1, 1, True)[0] | {"ref": ref, "source": source}, ""
     if not available(source):
         raise StockError(f"Add a {SOURCES[source]['name']} key first ({SOURCES[source]['env']}).")
     if source == "pexels":
@@ -354,24 +356,41 @@ def save(ref: str) -> dict:
     if existing and Path(existing["path"]).exists():
         return existing
     item, url = _resolve(ref)
+
+    def fetch(d: Path) -> Path:
+        if settings.mock:
+            return _mock_file(d, item["kind"])
+        if not url:
+            raise StockError("The site gave no file for that.")
+        _download(url, d / "source", MAX_VIDEO_BYTES if item["kind"] == "video" else MAX_PHOTO_BYTES)
+        return d / "source"
+
+    return _store(ref, item, fetch)
+
+
+def _mock_file(d: Path, kind: str) -> Path:
+    if kind == "video":
+        media.run(["-f", "lavfi", "-i", "testsrc2=size=480x854:rate=30", "-t", "6", str(d / "source.mp4")])
+        return d / "source.mp4"
+    media.run(["-f", "lavfi", "-i", "smptebars=size=800x1000", "-frames:v", "1", str(d / "source.png")])
+    return d / "source.png"
+
+
+def _store(ref: str, item: dict, fetch) -> dict:
+    """Fetch the file (fetch(dir) -> path) and prepare it for the editor. item['kind'] may be 'auto'."""
     asset_id = uuid.uuid4().hex[:12]
     d = settings.data_dir / "stock" / asset_id
     d.mkdir(parents=True, exist_ok=True)
     W, H = settings.width, settings.height
     threads = ["-threads", str(settings.ffmpeg_threads)]
     try:
-        src = d / "source"
-        if settings.mock:
-            if item["kind"] == "video":
-                media.run(["-f", "lavfi", "-i", "testsrc2=size=480x854:rate=30", "-t", "6", str(d / "source.mp4")])
-                src = d / "source.mp4"
-            else:
-                media.run(["-f", "lavfi", "-i", "smptebars=size=800x1000", "-frames:v", "1", str(d / "source.png")])
-                src = d / "source.png"
-        else:
-            if not url:
-                raise StockError("The site gave no file for that.")
-            _download(url, src, MAX_VIDEO_BYTES if item["kind"] == "video" else MAX_PHOTO_BYTES)
+        src = fetch(d)
+        if item["kind"] == "auto":
+            try:
+                item["kind"] = "video" if media.is_video(src) else "photo"
+            except Exception:
+                raise StockError("That isn't a photo or video file. On the site, use its download button, "
+                                 "then add it from your phone.")
         if item["kind"] == "video":
             out, poster = d / "clip.mp4", d / "poster.jpg"
             seconds = media.duration(src)
@@ -395,7 +414,7 @@ def save(ref: str) -> dict:
     finally:
         for f in d.glob("source*"):
             f.unlink(missing_ok=True)
-    credit = f"{'Video' if item['kind'] == 'video' else 'Photo'} by {item['author'] or 'unknown'} on {SOURCES.get(item['source'], {}).get('name', item['source'])}"
+    credit = item.get("credit") or f"{'Video' if item['kind'] == 'video' else 'Photo'} by {item['author'] or 'unknown'} on {SOURCES.get(item['source'], {}).get('name', item['source'])}"
     if item.get("credit_needed"):
         credit = item.get("attribution") or f"{credit} ({item['license']})"
     asset = {"id": asset_id, "created": time.time(), "ref": ref, "source": item["source"], "kind": item["kind"],
@@ -406,6 +425,87 @@ def save(ref: str) -> dict:
              "path": str(out), "poster": str(poster), "seconds": round(seconds, 1)}
     db.add_stock(asset)
     return asset
+
+
+# ------------------------------------------------------------------ from a link, or a file from her phone
+SITES = {"pexels.com": "Pexels", "pixabay.com": "Pixabay", "mixkit.co": "Mixkit", "coverr.co": "Coverr",
+         "unsplash.com": "Unsplash", "videvo.net": "Videvo"}
+BROWSE = [  # free sites to look around on (opened in a new tab: they can't be shown inside the app)
+    {"name": "Pexels", "url": "https://www.pexels.com/videos/", "what": "Photos and videos"},
+    {"name": "Pixabay", "url": "https://pixabay.com/videos/", "what": "Photos and videos"},
+    {"name": "Mixkit", "url": "https://mixkit.co/free-stock-video/", "what": "Videos"},
+    {"name": "Coverr", "url": "https://coverr.co/", "what": "Videos"},
+    {"name": "Unsplash", "url": "https://unsplash.com/", "what": "Photos"},
+]
+
+
+def _site(host: str) -> str:
+    host = (host or "").lower()
+    return next((n for dom, n in SITES.items() if host == dom or host.endswith("." + dom)), host)
+
+
+def add_link(url: str) -> dict:
+    """A page or file link copied from a free site. Pexels/Pixabay pages resolve to their file; other sites
+    need the file's own address (long-press the video -> Copy video address), or a download + upload."""
+    url = (url or "").strip()
+    u = urlparse(url)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        raise StockError("Paste a full link, starting with https://")
+    site = _site(u.hostname)
+    m = re.search(r"/(photos?|videos?|illustrations|vectors)/[^/]*?-?(\d{3,})/?$", u.path)
+    if site in ("Pexels", "Pixabay") and m and not u.hostname.startswith(("images.", "videos.", "cdn.")):
+        kind = "video" if m.group(1).startswith("video") else "photo"
+        sid, source = m.group(2), site.lower()
+        if available(source):
+            return save(f"{source}:{kind}:{sid}")
+        slug = re.sub(r"-?\d+$", "", u.path.rstrip("/").split("/")[-1]).replace("-", " ").strip().capitalize()
+        if source == "pexels":  # no key needed for the file itself
+            file_url = (f"https://www.pexels.com/download/video/{sid}/" if kind == "video"
+                        else f"https://images.pexels.com/photos/{sid}/pexels-photo-{sid}.jpeg?auto=compress&cs=tinysrgb&w=1880")
+            item = {"source": "pexels", "kind": kind, "title": slug or f"Pexels {kind}", "author": "", "page_url": url,
+                    "license": "Pexels License", "license_url": "https://www.pexels.com/license/",
+                    "credit": f"{'Video' if kind == 'video' else 'Photo'} from Pexels"}
+            return _from_url(f"pexels:{kind}:{sid}", item, file_url, site)
+        raise StockError("Add your free Pixabay key to use Pixabay links (or download it and add it from your phone).")
+    # any other link has to be the file itself
+    item = {"source": "link", "kind": "auto", "title": Path(u.path).stem.replace("-", " ").replace("_", " ")[:80] or site,
+            "author": "", "page_url": url, "license": f"See {site}", "license_url": "", "credit": f"From {site}"}
+    return _from_url("link:" + hashlib.sha1(url.encode()).hexdigest()[:16], item, url, site)
+
+
+def _from_url(ref: str, item: dict, file_url: str, site: str) -> dict:
+    existing = db.get_stock_by_ref(ref)
+    if existing and Path(existing["path"]).exists():
+        return existing
+
+    def fetch(d: Path) -> Path:
+        if settings.mock:
+            return _mock_file(d, item["kind"] if item["kind"] != "auto" else "photo")
+        try:
+            _download(file_url, d / "source", MAX_VIDEO_BYTES)
+        except StockError as e:
+            raise StockError(f"{site} wouldn't hand that file over here ({e}) Download it on your phone, "
+                             "then use Add from your phone.")
+        head = (d / "source").read_bytes()[:400].lstrip().lower()
+        if head.startswith((b"<!doctype", b"<html")):  # a web page, not the file
+            raise StockError(f"That's a page, not the file itself. On {site}, long-press the video or photo and choose "
+                             "Copy video address / Copy image address, or download it and use Add from your phone.")
+        return d / "source"
+
+    return _store(ref, dict(item), fetch)
+
+
+def add_upload(tmp: Path, title: str = "", credit: str = "") -> dict:
+    """A photo or video she downloaded from a free site (or made herself), added from her phone."""
+    item = {"source": "own", "kind": "auto", "title": (title or "My file")[:120], "author": "", "page_url": "",
+            "license": "Your file", "license_url": "", "credit": (credit or "Added from your phone")[:300]}
+
+    def fetch(d: Path) -> Path:
+        dest = d / ("source" + tmp.suffix.lower()[:6])
+        tmp.replace(dest)
+        return dest
+
+    return _store(f"own:{uuid.uuid4().hex[:16]}", item, fetch)
 
 
 def _rmtree(d: Path) -> None:
