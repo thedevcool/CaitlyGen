@@ -258,7 +258,13 @@
       const d = await (await fetch('/api/stock/suggest?' + new URLSearchParams({ q: words }))).json();
       suggTheme = d.theme || '';
       document.getElementById('sugg-theme').textContent = suggTheme ? `· ${suggTheme}` : '';
-      if (!d.items.length) { sugg.hidden = true; return; }
+      if (!d.items.length) {  // say why, instead of quietly showing nothing
+        const why = Object.values(d.notes || {});
+        suggRow.innerHTML = `<div class="sugg-empty"><p>${why.length ? why.map(escH).join('<br>') : 'No suggestions came back just now.'}</p>`
+          + `<button type="button" class="linkish small" data-stock-open>Open the free library →</button></div>`;
+        suggRow.querySelector('[data-stock-open]').onclick = openStock;
+        return;
+      }
       suggRow.innerHTML = '';
       d.items.forEach(it => {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'sugg-tile';
@@ -270,7 +276,9 @@
       const more = document.createElement('button'); more.type = 'button'; more.className = 'sugg-tile sugg-more-tile';
       more.innerHTML = '<span>See more<br>→</span>'; more.onclick = () => openStockWith(suggTheme);
       suggRow.appendChild(more);
-    } catch (e) { sugg.hidden = true; }
+    } catch (e) {
+      suggRow.innerHTML = '<div class="sugg-empty"><p>Suggestions couldn’t load. Check your connection, then tap ↻.</p></div>';
+    }
   }
   function openStockWith(q) {
     window.CaitlyStock && CaitlyStock.pick({ q }, (use, a) => {

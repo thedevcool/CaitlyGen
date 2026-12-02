@@ -336,6 +336,10 @@ What you type in the Guide is sent to the model provider you choose. Free endpoi
 
 Keys are free: put `PEXELS_API_KEY` (pexels.com/api) and `PIXABAY_API_KEY` (pixabay.com/api/docs) in `.env` and restart. Openverse photos work without a key. Stock people are deliberately never offered as the presenter: lip-syncing a real stranger into an endorsement breaks the sites' licences and misleads viewers.
 
+## What's new (Umi shows each update)
+
+After an update, returning users get a short Umi tour of what changed (`news` in `static/tour.js`), once, the next time they open Studio; a dot on **?** marks it and **?** → **What's new** replays it. Newcomers see the feature intro instead. To announce a new release, change `NEWS_ID` and the `news` steps in `tour.js` (and bump `tour.js?v=` in `base.html`).
+
 ## Umi Pop: a game while it renders
 
 On the rendering screen, **▶ Play Umi Pop while you wait** opens a small match-3 game (written for CaitlyGen, no outside code, no ads). Swap neighbours to line up 3 of a kind; 4 in a line clears the row or column, 5 clears every tile of that kind. It shows the render's progress at the top, and when the video is done a **Your video is ready → Watch it** bar appears instead of the page reloading under her. Best score is kept on the device.

@@ -128,10 +128,13 @@ def _openverse(q: str, kind: str, page: int, n: int, portrait: bool) -> list[dic
     if kind != "photo":
         return []
     # only licences that allow commercial use and changes: an ad is both
-    params = {"q": q[:200], "page_size": n, "page": page, "license_type": "commercial,modification", "mature": "false"}
+    # 20 is the most Openverse gives without a key
+    params = {"q": q[:200], "page_size": min(n, 20), "page": page, "license_type": "commercial,modification", "mature": "false"}
     if portrait:
         params["aspect_ratio"] = "tall"
     r = httpx.get("https://api.openverse.org/v1/images/", params=params, headers=UA, timeout=TIMEOUT)
+    if r.status_code in (401, 403):  # it has no key to refuse: it's turning away anonymous searches
+        raise StockError("Openverse isn't taking searches right now. Try again in a while, or add a Pexels or Pixabay key.")
     _raise(r, "Openverse")
     return [_openverse_item(it) for it in r.json().get("results", [])]
 
@@ -228,7 +231,7 @@ def search(q: str, kind: str = "photo", source: str = "all", page: int = 1, port
     seen = {a["ref"] for a in db.list_stock()}
     for it in items:
         it["saved"] = it["ref"] in seen
-    return {"items": items, "notes": notes, "more": any(len(x) >= per for x in lists)}
+    return {"items": items, "notes": notes, "more": any(len(x) >= min(per, 20) for x in lists)}
 
 
 def suggest(q: str = "", n: int = 10) -> dict:

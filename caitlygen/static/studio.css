@@ -1669,3 +1669,18 @@ body.pick-open { overflow: hidden; }
   background: linear-gradient(160deg, rgba(255,179,138,.18), rgba(255,90,46,.08)); border-color: rgba(255,179,138,.35); }
 .you-col, .sugg { min-width: 0; max-width: 100%; }
 .sugg-row { margin: 0; padding: 2px 0 6px; }
+
+.sugg-empty { flex: 1; padding: 14px 16px; border-radius: 14px; border: 1px dashed var(--line-2); color: var(--muted); font-size: 13px; }
+.sugg-empty p { margin: 0 0 8px; line-height: 1.45; }
+
+/* ? button: a dot while there's something new */
+#cg-tour { position: relative; }
+#cg-tour.has-new::after { content: ""; position: absolute; top: 3px; right: 3px; width: 9px; height: 9px; border-radius: 50%;
+  background: #ff5a2e; box-shadow: 0 0 0 2px var(--bg); animation: pw-bob 1.6s ease-in-out infinite; }
+/* intro slide: free library */
+.a-free .fr { position: absolute; top: 40px; width: 92px; height: 150px; border-radius: 16px; box-shadow: 0 14px 30px rgba(0,0,0,.4); }
+.a-free .f1 { left: calc(50% - 150px); rotate: -8deg; background: linear-gradient(160deg, #ffd9c2, #ff7a45); }
+.a-free .f2 { left: calc(50% - 46px); top: 24px; z-index: 2; background: linear-gradient(160deg, #a8f0c6, #3c9b6b); display: grid; place-items: center; }
+.a-free .f2 .play { width: 0; height: 0; border-left: 18px solid rgba(255,255,255,.9); border-top: 11px solid transparent; border-bottom: 11px solid transparent; margin-left: 4px; }
+.a-free .f3 { left: calc(50% + 58px); rotate: 8deg; background: linear-gradient(160deg, #c4d6ff, #4f6fe0); }
+.a-free .pill { position: absolute; left: 0; right: 0; margin: 0 auto; width: max-content; bottom: 26px; z-index: 3; }

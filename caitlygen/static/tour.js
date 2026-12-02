@@ -1,6 +1,9 @@
 /* CaitlyGen guided tour: spotlight + animated cards, across pages, replayable from the ? button. */
 (() => {
   const KEY = 'cg-tour', SEEN = 'cg-tour-seen-';
+  // What's new: bump NEWS_ID (and the 'news' steps below) with each update; Umi shows it once, then it lives under ?.
+  const NEWS_ID = '2026-12-02', NEWS_SEEN = 'cg-news-seen';
+  window.CG_NEWS_ID = NEWS_ID;
   const store = {
     get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
@@ -26,6 +29,7 @@
       { path: '/', art: 'hello', mood: 'wave', title: 'Hi, I’m Umi!', body: "Welcome to CaitlyGen, your own studio for short video ads. I’ll show you around: two minutes and you’ll know everything. Call me back any time with the <b>?</b> button." },
       { path: '/', sel: ['#you'], title: 'Start with you', body: 'Add a 10–60 second video of yourself talking to the camera, or a photo. A video looks most real and costs least.' },
       { path: '/', sel: ['.rec-now'], title: 'Or film it right now', body: 'On your phone this opens the front camera, and the clip drops straight into the frame.' },
+      { path: '/', sel: ['.free-lib-btn'], title: 'Free photos & videos', body: 'Millions of free shots from Pexels, Pixabay and Openverse. Use one as your product, as a cutaway between your lines, or as the background behind you. The row under it suggests a few to start.' },
       { path: '/', sel: ['#thumbs'], title: 'Your products', body: 'Add up to 6 product photos. They become the cutaways while you keep talking. You can also pick them from your Images gallery.' },
       { path: '/', sel: ['#brief'], title: 'Say it roughly', body: 'Describe the ad however it comes out: who it is for, what is special, how to end. No need to be polished.' },
       { path: '/', sel: ['#rec'], title: 'Rather talk than type?', body: 'Record a voice note instead. It is transcribed and used as your brief.' },
@@ -44,6 +48,14 @@
       { path: '/wallet', sel: ['#cg-install'], title: 'Keep me on your Home Screen', body: 'Tap <b>Install</b> and I’ll show you exactly how on your phone. I’ll open like a real app, full screen.' },
       { path: '/wallet', sel: ['#cg-tour'], title: 'I’m always here', body: 'Tap <b>?</b> and I’ll walk you through again. On a video page, I’ll show you around that page.' },
       { path: '/wallet', art: 'done', mood: 'cheer', title: 'You’re ready!', body: 'That’s everything. Let’s make your first video together.', cta: { label: 'Make my first video', href: '/' } },
+    ],
+    news: [
+      { path: '/', art: 'hello', mood: 'wave', title: 'What’s new ✦', body: 'Hi again! I’ve added a few things since you last looked. Let me show you, it only takes a moment.' },
+      { path: '/', sel: ['.free-lib-btn'], title: 'Free photos & videos', body: 'Millions of free shots from Pexels, Pixabay and Openverse, right inside the app. Use one as your <b>product</b>, as a <b>cutaway</b> between your lines, or as the <b>background</b> behind you. No credit used.' },
+      { path: '/', sel: ['#sugg', '.free-lib-btn'], title: 'Suggested for you', body: 'I pick a few to get you going. Once you type your idea, they follow your words. Tap one to use it, ↻ for different ones, <b>More</b> for the full library.' },
+      { path: '/', sel: ['.prod-links', '#thumbs'], title: 'Also next to Products', body: 'The <b>Free library</b> link opens it here too. On a video’s Script tab, <b>+ Free photo or video</b> adds one to a video you’re already working on.' },
+      { path: '/', sel: ['#cg-help'], title: 'Keep talking to me', body: 'Send me another message while I’m still answering: it waits in line and goes out as soon as I’m done.' },
+      { path: '/', art: 'render', mood: 'cheer', title: 'Umi Pop while you wait', body: 'While a video renders, tap <b>Play Umi Pop</b> on its page for a little match-3 game. I’ll tell you the moment your video is ready. See this again any time: <b>?</b> → <b>What’s new</b>.', cta: { label: 'Try Umi Pop now', href: '/?pop=1' } },
     ],
     job: [
       { sel: ['.jtabs', '.steps'], mood: 'wave', title: 'Umi here, your script is in!', body: 'Everything for this video lives on this page. On phones, these tabs move between the video, script, edit, director and files.' },
@@ -177,16 +189,18 @@
   function end(completed) {
     store.del(KEY);
     if (tourName) store.set(SEEN + tourName, completed ? 'done' : 'skipped');
+    if (tourName === 'news') { store.set(NEWS_SEEN, NEWS_ID); document.getElementById('cg-tour')?.classList.remove('has-new'); }
     teardown();
   }
   function start(name, from = 0) {
     tourName = name; i = from;
     if (name === 'job') document.querySelectorAll('details.redo').forEach(d => d.open = true);
-    if (name === 'main' && location.pathname !== '/') { store.set(KEY, { name, i }); location.href = '/'; return; }
+    if ((name === 'main' || name === 'news') && location.pathname !== '/') { store.set(KEY, { name, i }); location.href = '/'; return; }
     render(1);
   }
 
   window.CaitlyTour = {
+    news: () => start('news'),
     start: name => start(name || (document.querySelector('#lines') ? 'job' : 'main')),
     startMain: () => start('main'),
   };
@@ -199,6 +213,13 @@
     if (params.get('tour')) { history.replaceState(null, '', location.pathname); return start('main'); }
     if (saved && TOURS[saved.name]) { tourName = saved.name; i = saved.i; if (pathOK(TOURS[tourName][i])) return render(1); }
     if (window.cgIntroWillShow) return;  // the feature intro goes first; it offers the tour at the end
+    // What's new: once per update, for someone who has been here before (newcomers get the intro instead)
+    const unseenNews = store.get(NEWS_SEEN) !== NEWS_ID;
+    const returning = !!(store.get(SEEN + 'main') || localStorage.getItem('cg-intro-seen'));
+    if (unseenNews && returning) {
+      if (btn) btn.classList.add('has-new');
+      if (location.pathname === '/' && !params.get('pop')) return setTimeout(() => start('news'), 700);
+    }
     // first time: welcome tour on the Studio page, page tour the first time you open a script
     if (location.pathname === '/' && !store.get(SEEN + 'main')) return setTimeout(() => start('main'), 600);
     if ($('#lines') && !store.get(SEEN + 'job')) setTimeout(() => start('job'), 900);

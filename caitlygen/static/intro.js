@@ -35,6 +35,8 @@
     { kicker: 'Images & research', title: 'Shots you <em>never filmed.</em>', text: 'Make a presenter, put your product in a new scene, or let CaitlyGen research your product online for better scripts.',
       art: `<div class="ix-art a-images"><div class="ph a"></div><div class="ph b"></div><span class="spark s1">✦</span><span class="spark s2">✦</span>
         <div class="pill ok">✓ Researched online</div></div>` },
+    { kicker: 'Free library', title: 'Millions of shots, <em>free.</em>', text: 'Search free photos and videos from Pexels, Pixabay and Openverse. Use them as your product, as cutaways between your lines, or as the background behind you.',
+      art: `<div class="ix-art a-free"><div class="fr f1"></div><div class="fr f2"><i class="play"></i></div><div class="fr f3"></div><div class="pill ok">✓ Free to use</div></div>` },
     { kicker: 'Learning', title: 'Smarter. <em>Cheaper.</em>', text: 'I learn your style from every edit and rating. My little apprentice takes over jobs as it proves itself, so each video costs less.',
       art: `<div class="ix-art a-learn"><div class="ix-stage"><span>Watching</span><span>Trial</span><span>Trusted</span></div>
         <div class="saved"><small>saved so far</small><b>$1.45</b></div><div class="down">↓ cheaper every video</div></div>` },
@@ -123,6 +125,8 @@
     try { localStorage.setItem(SEEN, String(Date.now())); } catch (e) {}
     // Finishing or skipping the intro counts as having been welcomed: the guided tour then only runs when asked for.
     if (how !== 'tour') { try { localStorage.setItem('cg-tour-seen-main', JSON.stringify('intro')); } catch (e) {} }
+    // the intro already covers everything: today's "what's new" isn't new to a newcomer
+    try { if (window.CG_NEWS_ID) localStorage.setItem('cg-news-seen', JSON.stringify(window.CG_NEWS_ID)); } catch (e) {}
     const r = root; root = null; track = null;
     r.classList.remove('in'); r.classList.add('out');
     document.body.classList.remove('intro-open');
@@ -141,6 +145,7 @@
     m.setAttribute('role', 'menu');
     m.innerHTML = `<button type="button" role="menuitem" data-a="intro"><b>✦ Watch the intro</b><small>What CaitlyGen can do, in a few swipes</small></button>
       <button type="button" role="menuitem" data-a="tour"><b>? Tour with Umi</b><small>Step by step, on this page</small></button>`
+      + `<button type="button" role="menuitem" data-a="news"><b>✦ What’s new</b><small>The latest things Umi learned to do</small></button>`
       + (window.CaitlyGift ? `<button type="button" role="menuitem" data-a="gift"><b>🎁 Birthday surprise</b><small>Open your gift again</small></button>` : '');
     document.body.appendChild(m);
     const r = anchor.getBoundingClientRect();
@@ -153,6 +158,7 @@
     m.addEventListener('keydown', e => { if (e.key === 'Escape') { bye(); anchor.focus(); } });
     m.querySelector('[data-a=intro]').onclick = () => { bye(); open(0); };
     const g = m.querySelector('[data-a=gift]'); if (g) g.onclick = () => { bye(); window.CaitlyGift.open(); };
+    m.querySelector('[data-a=news]').onclick = () => { bye(); window.CaitlyTour && window.CaitlyTour.news(); };
     m.querySelector('[data-a=tour]').onclick = () => { bye(); window.CaitlyTour && window.CaitlyTour.start(); };
     m.querySelector('button').focus({ preventScroll: true });
   }

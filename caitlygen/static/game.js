@@ -213,4 +213,9 @@
   }
 
   window.CaitlyGame = { open, close, status, ready, isOpen: () => !!root };
+  // /?pop=1 (from What's new): just play
+  if (new URLSearchParams(location.search).has('pop')) addEventListener('load', () => (window.cgReady || Promise.resolve()).then(() => {
+    const u = new URL(location.href); u.searchParams.delete('pop'); history.replaceState(null, '', u.pathname + u.search + u.hash);
+    setTimeout(open, 300);
+  }));
 })();
