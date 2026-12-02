@@ -1726,3 +1726,14 @@ body.pick-open { overflow: hidden; }
   .tour-card.sheet .tour-actions { margin-top: 12px; }
   .tour-card.sheet .tour-actions .btn { height: 38px; }
 }
+
+/* popups: their own scrolling never drags the page, and close stays in reach */
+.sk-sheet, #cg-pop, #cg-gift, #cg-install-sheet, #cg-chat .cg-msgs, .viewer, .ix-track, #cg-stockpick { overscroll-behavior: contain; }
+.sk-sheet { max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 32px); padding-top: 0; }
+.sk-sheet-top { position: sticky; top: 0; z-index: 4; margin: 0 -16px 6px; padding: 10px 10px 6px; display: flex; justify-content: flex-end;
+  background: linear-gradient(var(--surface) 70%, transparent); }
+.sk-sheet-top .icon-btn { width: 44px; height: 44px; font-size: 18px; background: rgba(255,255,255,.08); border-radius: 50%; }
+.pp-top { position: sticky; top: 0; z-index: 4; padding: 6px 0 8px; background: linear-gradient(#1a0d08 75%, transparent); }
+.viewer { max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px); }
+.viewer video { max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 110px); }
+.viewer #viewer-close { display: flex; margin: 12px auto 0; min-width: 120px; }
