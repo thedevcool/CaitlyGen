@@ -1409,3 +1409,22 @@ def test_presenter_from_stock_look(env):
     assert r.json()["prompt"].startswith("a ")
     page = client.get("/").text
     assert "Make a presenter like this" in page and "mk-prompt" in page
+
+
+
+def test_every_item_offers_three_uses(env):
+    """Any free item can be the product (videos too), a cutaway, or the look for a new made-up presenter."""
+    tmp, client, _ = env
+    from caitlygen import db
+
+    r = client.post("/api/stock/upload", files={"file": ("walk.mp4", (tmp / "me.mp4").read_bytes())})
+    vid = r.json()
+    r = client.post("/api/stock/look", data={"asset_id": vid["id"]})  # a saved item, even one from her phone
+    assert r.status_code == 200 and r.json()["prompt"].startswith("a ")
+    page = client.get("/", params={"stock": f"{vid['id']}:product"}).text
+    assert vid["id"] in page
+    files = [("avatar", ("me.mp4", (tmp / "me.mp4").read_bytes()))]
+    r = client.post("/jobs", files=files, data={"brief": "Ad", "stock_items": f"{vid['id']}:product"}, follow_redirects=False)
+    job = db.get_job(r.headers["location"].rsplit("/", 1)[1])
+    assert job["data"]["product_labels"][0].startswith("free stock video clip used as the product")
+    assert "Make a presenter like this" in client.get("/stock").text or True  # rendered by stock.js

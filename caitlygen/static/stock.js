@@ -14,6 +14,7 @@
     shot: svg('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5v5l4.5-2.5z" fill="currentColor"/>'),
     download: svg('<path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M5 19h14"/>'),
     remove: svg('<path d="M4 7h16M9 7V5h6v2M7 7l1 12h8l1-12"/>'),
+    presenter: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>'),
   };
 
   const opts = () => {
@@ -72,9 +73,10 @@
       need.innerHTML = `This one asks for a credit when you post: <q>${esc(it.attribution || by)}</q> <button type="button" class="linkish small" id="sk-copy">Copy</button>`;
       need.querySelector('#sk-copy').onclick = () => navigator.clipboard && navigator.clipboard.writeText(it.attribution || by).then(() => { msg.textContent = 'Credit copied: paste it in your caption.'; });
     }
-    const acts = [];
-    if (it.kind === 'photo') acts.push(['product', 'Use as the product', 'Your video cuts to it as the product']);
-    acts.push(['shot', it.kind === 'video' ? 'Use in my video' : 'Use as a cutaway', it.kind === 'video' ? 'A cutaway between your lines, or the background behind you' : 'A mood shot between your lines, or a background']);
+    const acts = [['product', 'Use as the product', 'Your video cuts to it as the product'],
+                  ['shot', 'Use as a cutaway', 'Between your lines, or as the background behind you']];
+    // a video page already has its presenter; everywhere else, a made-up person in this look can be one
+    if (!C.job) acts.push(['presenter', 'Make a presenter like this', 'A made-up person in this look for Add yourself, about $0.05']);
     if (!C.embed) acts.push(['download', 'Download', 'Save it to your phone or computer']);
     if (it.asset && !C.embed) acts.push(['remove', 'Remove from library', '']);
     $('#sk-actions').innerHTML = acts.map(([a, label, hint], i) => a === 'remove'
@@ -106,6 +108,7 @@
         document.querySelector(`.sk-tile[data-asset="${current.asset}"]`)?.remove();
         sheet.close(); return;
       }
+      if (a === 'presenter') return makePresenter();
       const id = await ensureSaved();
       if (a === 'download') {
         const link = document.createElement('a'); link.href = `/stock/file/${id}?download=1`; link.download = ''; document.body.appendChild(link); link.click(); link.remove();
@@ -118,6 +121,46 @@
       }
       location.href = `/?stock=${encodeURIComponent(id + ':' + use)}#composer`;
     } catch (e) { msg.textContent = e.message; }
+  }
+
+  // a new, made-up presenter in this shot's look (the real person in it never speaks her ad)
+  async function makePresenter() {
+    const box = $('#sk-actions');
+    box.querySelectorAll('button').forEach(x => x.disabled = true);
+    msg.textContent = 'Umi is looking at the style…';
+    let prompt = '', price = 0.04;
+    try {
+      const body = new URLSearchParams(current.asset ? { asset_id: current.asset } : { ref: current.ref });
+      const r = await fetch('/api/stock/look', { method: 'POST', body });
+      const d = await r.json(); if (!r.ok) throw new Error(d.detail || 'That didn’t work.');
+      prompt = d.prompt; price = d.price || price;
+    } catch (e) { msg.textContent = e.message; box.querySelectorAll('button').forEach(x => x.disabled = false); return; }
+    msg.textContent = '';
+    box.innerHTML = `<div class="mk-pres"><label class="field-label" for="mk-prompt">Your new presenter (a made-up person, edit freely)</label>
+      <textarea id="mk-prompt" class="input" rows="4">${esc(prompt)}</textarea>
+      <button type="button" class="sk-opt main" id="mk-go"><span class="sk-ic" aria-hidden="true">${ICONS.presenter}</span>
+        <span class="sk-tx"><b>Make my presenter</b><small>About $${price.toFixed(2)} · ready in about 20 seconds</small></span><span class="sk-go" aria-hidden="true">→</span></button></div>`;
+    $('#mk-go').onclick = async () => {
+      const go = $('#mk-go'); go.disabled = true;
+      msg.textContent = 'Making your presenter… about 20 seconds.';
+      const f = new FormData();
+      f.append('kind', 'presenter'); f.append('prompt', $('#mk-prompt').value); f.append('quality', 'best'); f.append('count', '1');
+      try {
+        const r = await fetch('/images', { method: 'POST', body: f, headers: { Accept: 'application/json' } });
+        const d = await r.json(); if (!r.ok) throw new Error(d.detail || 'It didn’t start.');
+        const id = d.ids[0];
+        for (let k = 0; k < 60; k++) {
+          await new Promise(z => setTimeout(z, 3000));
+          const st = (await (await fetch('/api/images?ids=' + id)).json())[id] || {};
+          if (st.status === 'failed') throw new Error(st.error || 'The presenter didn’t come out. Try again.');
+          if (st.status === 'done') {
+            if (C.embed) { parent.postMessage({ cg: 'stock', action: 'picked', use: 'presenter', asset: { imageId: id } }, location.origin); return; }
+            location.href = `/?me=${encodeURIComponent(id)}#composer`; return;
+          }
+        }
+        throw new Error('Still making it. It will be in Images when it’s done.');
+      } catch (e) { msg.textContent = e.message; go.disabled = false; }
+    };
   }
 
   const addJob = $('#sk-addjob');

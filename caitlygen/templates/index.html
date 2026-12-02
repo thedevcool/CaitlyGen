@@ -244,6 +244,7 @@
   }
   paintStock();
   const openStock = () => window.CaitlyStock && CaitlyStock.pick({}, (use, a) => {
+    if (use === 'presenter') return usePresenter(a.imageId);
     if (stockPicks.some(p => p.id === a.id && p.use === use)) return;
     if (stockPicks.length >= 12) return alert('Up to 12 free-library picks per video.');
     stockPicks.push({ id: a.id, use, kind: a.kind, title: a.title }); paintStock();
@@ -258,7 +259,8 @@
   const escH = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ico = d => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   const ICON = { product: ico('<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/>'),
-                 shot: ico('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5v5l4.5-2.5z" fill="currentColor"/>') };
+                 shot: ico('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5v5l4.5-2.5z" fill="currentColor"/>'),
+                 presenter: ico('<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>') };
   const rows = [...document.querySelectorAll('.sugg[data-mode]')].map(el => ({ el, mode: el.dataset.mode, row: el.querySelector('.sugg-row'), theme: '' }));
   async function loadSugg(r, fromIdea) {
     const words = fromIdea ? (document.getElementById('brief').value || '') : '';
@@ -292,6 +294,7 @@
   }
   function openStockWith(q) {
     window.CaitlyStock && CaitlyStock.pick({ q }, (use, a) => {
+      if (use === 'presenter') return usePresenter(a.imageId);
       if (stockPicks.some(p => p.id === a.id && p.use === use)) return;
       stockPicks.push({ id: a.id, use, kind: a.kind, title: a.title }); paintStock();
       stockBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -304,13 +307,12 @@
       : `<img src="${escH(it.preview || it.thumb)}" alt="" referrerpolicy="no-referrer">`;
     document.getElementById('sugg-title').textContent = it.title || (it.kind === 'video' ? 'Video' : 'Photo');
     document.getElementById('sugg-by').textContent = `${it.kind === 'video' ? 'Video' : 'Photo'} by ${it.author || 'unknown'} on ${SRC[it.source] || it.source} · ${it.license || ''}`;
-    const cut = it.kind === 'video' ? ['shot', 'Use in my video', 'A cutaway between your lines, or the background behind you']
-                                    : ['shot', 'Use as a cutaway', 'A mood shot between your lines, or a background'];
-    // product shots can stand in for the product; for people, a NEW made-up presenter in that look
+    const cut = ['shot', 'Use as a cutaway', 'Between your lines, or as the background behind you'];
+    // the same three choices everywhere; a presenter is always a NEW made-up person in that look
     // (the real person in the shot never speaks her ad)
-    const acts = mode === 'products' && it.kind === 'photo'
-      ? [['product', 'Use as the product', 'Your video cuts to it as the product'], cut]
-      : mode === 'people' ? [['presenter', 'Make a presenter like this', 'A made-up person in this look, about $0.05, who speaks your script'], cut] : [cut];
+    const prod = ['product', 'Use as the product', 'Your video cuts to it as the product'];
+    const pres = ['presenter', 'Make a presenter like this', 'A made-up person in this look for Add yourself, about $0.05'];
+    const acts = mode === 'people' ? [pres, cut, prod] : [prod, cut, pres];
     const box = document.getElementById('sugg-actions');
     box.innerHTML = acts.map(([a, label, hint], i) => `<button type="button" class="sk-opt${i ? '' : ' main'}" data-a="${a}"><span class="sk-ic" aria-hidden="true">${ICON[a]}</span>`
       + `<span class="sk-tx"><b>${label}</b><small>${hint}</small></span><span class="sk-go" aria-hidden="true">→</span></button>`).join('');
@@ -344,7 +346,7 @@
     msg.textContent = '';
     box.innerHTML = `<div class="mk-pres"><label class="field-label" for="mk-prompt">Your new presenter (a made-up person, edit freely)</label>
       <textarea id="mk-prompt" class="input" rows="4">${escH(prompt)}</textarea>
-      <button type="button" class="sk-opt main" id="mk-go"><span class="sk-ic" aria-hidden="true">${ICON.shot}</span>
+      <button type="button" class="sk-opt main" id="mk-go"><span class="sk-ic" aria-hidden="true">${ICON.presenter}</span>
         <span class="sk-tx"><b>Make my presenter</b><small>About $${price.toFixed(2)} · ready in about 20 seconds</small></span><span class="sk-go" aria-hidden="true">→</span></button></div>`;
     document.getElementById('mk-go').onclick = async () => {
       const go = document.getElementById('mk-go'); go.disabled = true;

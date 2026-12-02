@@ -570,11 +570,21 @@ def preview_file(ref: str) -> Path:
     return out
 
 
-def look_prompt(ref: str) -> str:
+def look_prompt(ref: str = "", asset_id: str = "") -> str:
     """How a new, made-up presenter in this shot's style should look (Claude describes clothes, hair, setting;
     never the face). Falls back to the title when Claude isn't available."""
     from .providers import llm
 
+    saved = db.get_stock(asset_id) if asset_id else None
+    if saved and Path(saved.get("poster") or "").exists():  # a saved item (any source, incl. her phone): its still
+        fallback = f"a person like in a stock shot of '{saved.get('title') or 'a person'}', friendly expression, natural light"
+        try:
+            return llm.presenter_look(Path(saved["poster"]), saved.get("title") or "")
+        except Exception as e:
+            log.info("Look description fell back to the title: %s", e)
+            return fallback
+    if not ref:
+        raise StockError("Pick a photo or video first.")
     item, _ = _resolve(ref)
     fallback = f"a person like in a stock shot of '{item.get('title') or 'a person'}', friendly expression, natural light"
     thumb = item.get("thumb") or ""

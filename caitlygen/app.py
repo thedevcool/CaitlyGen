@@ -306,7 +306,7 @@ def _stock_picks(raw: str) -> list[tuple[dict, str]]:
         aid, _, use = part.strip().partition(":")
         a = db.get_stock(aid) if aid else None
         if a and Path(a["path"]).exists():
-            use = "product" if use == "product" and a["kind"] == "photo" else "shot"
+            use = "product" if use == "product" else "shot"
             out.append((a, use))
     return out[:12]
 
@@ -459,13 +459,13 @@ def stock_save(ref: str = Form(...)):
 
 
 @app.post("/api/stock/look")
-def stock_look(ref: str = Form(...)):
+def stock_look(ref: str = Form(""), asset_id: str = Form("")):
     """A prompt for a NEW, made-up presenter in the style of a stock shot (about $0.01 on Anthropic, when available).
     The stranger in the shot is never used as the presenter: nobody real is made to speak her ad."""
     price = settings.prices.look_per_call
     try:
         costs.check(price, "Describing the look", "anthropic")
-        prompt = stock.look_prompt(ref)
+        prompt = stock.look_prompt(ref, asset_id)
         if not prompt.startswith("a person like in a stock shot"):
             costs.charge("image:look", "assistant", price)
     except costs.BudgetExceeded:  # no Anthropic credit: a plain starting point she can edit
@@ -545,7 +545,7 @@ def job_add_stock(job_id: str, asset_id: str = Form(...), use: str = Form("shot"
     a = db.get_stock(asset_id)
     if not a or not Path(a["path"]).exists():
         raise HTTPException(404, "That free-library item is gone.")
-    use = "product" if use == "product" and a["kind"] == "photo" else "shot"
+    use = "product" if use == "product" else "shot"
     data = job["data"]
     products = data.setdefault("products", [])
     if len(products) >= 16:
