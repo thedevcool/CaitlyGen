@@ -56,13 +56,14 @@
     <span><b>Free photos &amp; videos</b><small>Millions of shots from Pexels, Pixabay &amp; Openverse: use them as your product, cutaways or the background</small></span>
     <span class="arrow" aria-hidden="true">→</span>
   </button>
-  <div class="sugg" id="sugg" hidden>
+  <div class="sugg" id="sugg" data-mode="people" hidden>
     <div class="sugg-head">
-      <span class="sugg-title">Suggested for you <small id="sugg-theme"></small></span>
-      <span class="sugg-tools"><button type="button" class="icon-btn sm" id="sugg-shuffle" aria-label="Show different ones" title="Show different ones">↻</button>
-        <button type="button" class="linkish small" id="sugg-more">More →</button></span>
+      <span class="sugg-title">People ideas <small class="sugg-theme"></small></span>
+      <span class="sugg-tools"><button type="button" class="icon-btn sm sugg-shuffle" aria-label="Show different ones" title="Show different ones">↻</button>
+        <button type="button" class="linkish small sugg-more">More →</button></span>
     </div>
-    <div class="sugg-row" id="sugg-row" aria-live="polite"></div>
+    <div class="sugg-row" aria-live="polite"></div>
+    <p class="sugg-note">Use one between your lines, or tap <b>Make a presenter like this</b> for a made-up person in that look.</p>
   </div>
   <dialog id="sugg-sheet" class="sk-sheet" aria-labelledby="sugg-title">
     <div class="sk-sheet-top"><button type="button" class="icon-btn" aria-label="Close" onclick="this.closest('dialog').close()">✕</button></div>
@@ -91,6 +92,14 @@
       </div>
       <input type="file" name="products" id="products" multiple hidden>
       <input type="hidden" name="product_images" id="product-images" value="{{ picked_products | join(',') }}">
+      <div class="sugg sugg-in" id="sugg-p" data-mode="products" hidden>
+        <div class="sugg-head">
+          <span class="sugg-title">Product ideas <small class="sugg-theme"></small></span>
+          <span class="sugg-tools"><button type="button" class="icon-btn sm sugg-shuffle" aria-label="Show different ones" title="Show different ones">↻</button>
+            <button type="button" class="linkish small sugg-more">More →</button></span>
+        </div>
+        <div class="sugg-row" aria-live="polite"></div>
+      </div>
       <div class="stock-picks" id="stock-picks"{{ ' hidden' if not picked_stock }}>
         <span class="field-label" style="margin:14px 0 8px">From the free library</span>
         <div class="thumbs" id="stock-thumbs"></div>
@@ -242,42 +251,43 @@
   });
   document.querySelectorAll('#stock-open, [data-stock-open]').forEach(b => b.onclick = openStock);
 
-  // --- suggestions: a few free photos and videos to tempt her, picked from a theme (or her idea's words)
-  const sugg = document.getElementById('sugg'), suggRow = document.getElementById('sugg-row'), suggSheet = document.getElementById('sugg-sheet');
+  // --- suggestions: people (for cutaways) under the free-library card, product ideas under Products,
+  //     both steered by her idea's words
+  const suggSheet = document.getElementById('sugg-sheet');
   const SRC = { pexels: 'Pexels', pixabay: 'Pixabay', unsplash: 'Unsplash', openverse: 'Openverse', wikimedia: 'Wikimedia', mock: 'Test library' };
   const escH = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ico = d => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   const ICON = { product: ico('<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/>'),
                  shot: ico('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5v5l4.5-2.5z" fill="currentColor"/>') };
-  let suggTheme = '';
-  async function loadSugg(fromIdea) {
+  const rows = [...document.querySelectorAll('.sugg[data-mode]')].map(el => ({ el, mode: el.dataset.mode, row: el.querySelector('.sugg-row'), theme: '' }));
+  async function loadSugg(r, fromIdea) {
     const words = fromIdea ? (document.getElementById('brief').value || '') : '';
-    suggRow.innerHTML = Array.from({ length: 6 }, () => '<div class="sugg-tile ghost"></div>').join('');
-    sugg.hidden = false;
+    r.row.innerHTML = Array.from({ length: 6 }, () => '<div class="sugg-tile ghost"></div>').join('');
+    r.el.hidden = false;
     try {
-      const d = await (await fetch('/api/stock/suggest?' + new URLSearchParams({ q: words }))).json();
-      suggTheme = d.theme || '';
-      document.getElementById('sugg-theme').textContent = suggTheme ? `· ${suggTheme}` : '';
+      const d = await (await fetch('/api/stock/suggest?' + new URLSearchParams({ q: words, mode: r.mode }))).json();
+      r.theme = d.theme || '';
+      r.el.querySelector('.sugg-theme').textContent = r.theme ? `· ${r.theme}` : '';
       if (!d.items.length) {  // say why, instead of quietly showing nothing
         const why = Object.values(d.notes || {});
-        suggRow.innerHTML = `<div class="sugg-empty"><p>${why.length ? why.map(escH).join('<br>') : 'No suggestions came back just now.'}</p>`
+        r.row.innerHTML = `<div class="sugg-empty"><p>${why.length ? why.map(escH).join('<br>') : 'No suggestions came back just now.'}</p>`
           + `<button type="button" class="linkish small" data-stock-open>Open the free library →</button></div>`;
-        suggRow.querySelector('[data-stock-open]').onclick = openStock;
+        r.row.querySelector('[data-stock-open]').onclick = openStock;
         return;
       }
-      suggRow.innerHTML = '';
+      r.row.innerHTML = '';
       d.items.forEach(it => {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'sugg-tile';
         b.innerHTML = `<img src="${escH(it.thumb)}" alt="${escH(it.title)}" loading="lazy" referrerpolicy="no-referrer">`
           + (it.kind === 'video' ? `<span class="sk-dur">▶${it.duration ? ` ${Math.round(it.duration)}s` : ''}</span>` : '');
-        b.onclick = () => openSugg(it, b);
-        suggRow.appendChild(b);
+        b.onclick = () => openSugg(it, b, r.mode);
+        r.row.appendChild(b);
       });
       const more = document.createElement('button'); more.type = 'button'; more.className = 'sugg-tile sugg-more-tile';
-      more.innerHTML = '<span>See more<br>→</span>'; more.onclick = () => openStockWith(suggTheme);
-      suggRow.appendChild(more);
+      more.innerHTML = '<span>See more<br>→</span>'; more.onclick = () => openStockWith(r.theme);
+      r.row.appendChild(more);
     } catch (e) {
-      suggRow.innerHTML = '<div class="sugg-empty"><p>Suggestions couldn’t load. Check your connection, then tap ↻.</p></div>';
+      r.row.innerHTML = '<div class="sugg-empty"><p>Suggestions couldn’t load. Check your connection, then tap ↻.</p></div>';
     }
   }
   function openStockWith(q) {
@@ -287,20 +297,25 @@
       stockBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
   }
-  function openSugg(it, tileEl) {
+  function openSugg(it, tileEl, mode) {
     const msg = document.getElementById('sugg-msg'); msg.textContent = '';
     document.getElementById('sugg-view').innerHTML = it.kind === 'video'
       ? `<video src="${escH(it.source === 'wikimedia' ? `/api/stock/preview?ref=${encodeURIComponent(it.ref)}` : it.preview)}" poster="${escH(it.thumb)}" muted loop autoplay playsinline controls></video>`
       : `<img src="${escH(it.preview || it.thumb)}" alt="" referrerpolicy="no-referrer">`;
     document.getElementById('sugg-title').textContent = it.title || (it.kind === 'video' ? 'Video' : 'Photo');
     document.getElementById('sugg-by').textContent = `${it.kind === 'video' ? 'Video' : 'Photo'} by ${it.author || 'unknown'} on ${SRC[it.source] || it.source} · ${it.license || ''}`;
-    const acts = it.kind === 'photo'
-      ? [['product', 'Use as the product', 'Your video cuts to it as the product'], ['shot', 'Use as a cutaway', 'A mood shot between your lines, or a background']]
-      : [['shot', 'Use in my video', 'A cutaway between your lines, or the background behind you']];
+    const cut = it.kind === 'video' ? ['shot', 'Use in my video', 'A cutaway between your lines, or the background behind you']
+                                    : ['shot', 'Use as a cutaway', 'A mood shot between your lines, or a background'];
+    // product shots can stand in for the product; for people, a NEW made-up presenter in that look
+    // (the real person in the shot never speaks her ad)
+    const acts = mode === 'products' && it.kind === 'photo'
+      ? [['product', 'Use as the product', 'Your video cuts to it as the product'], cut]
+      : mode === 'people' ? [['presenter', 'Make a presenter like this', 'A made-up person in this look, about $0.05, who speaks your script'], cut] : [cut];
     const box = document.getElementById('sugg-actions');
     box.innerHTML = acts.map(([a, label, hint], i) => `<button type="button" class="sk-opt${i ? '' : ' main'}" data-a="${a}"><span class="sk-ic" aria-hidden="true">${ICON[a]}</span>`
       + `<span class="sk-tx"><b>${label}</b><small>${hint}</small></span><span class="sk-go" aria-hidden="true">→</span></button>`).join('');
     box.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
+      if (b.dataset.a === 'presenter') return makePresenter(it, box, msg);
       if (stockPicks.length >= 12) { msg.textContent = 'Up to 12 free-library picks per video.'; return; }
       box.querySelectorAll('button').forEach(x => x.disabled = true);
       msg.textContent = `Getting it from ${SRC[it.source] || 'the site'}…` + (it.kind === 'video' ? ' Videos take about 20 seconds.' : '');
@@ -316,12 +331,59 @@
     });
     if (suggSheet.showModal) suggSheet.showModal(); else suggSheet.setAttribute('open', '');
   }
+  // a new, made-up presenter in the look of a stock shot -> straight into "Add yourself"
+  async function makePresenter(it, box, msg) {
+    box.querySelectorAll('button').forEach(x => x.disabled = true);
+    msg.textContent = 'Umi is looking at the style…';
+    let prompt = '', price = 0.04;
+    try {
+      const r = await fetch('/api/stock/look', { method: 'POST', body: new URLSearchParams({ ref: it.ref }) });
+      const d = await r.json(); if (!r.ok) throw new Error(d.detail || 'That didn’t work.');
+      prompt = d.prompt; price = d.price || price;
+    } catch (e) { msg.textContent = e.message; box.querySelectorAll('button').forEach(x => x.disabled = false); return; }
+    msg.textContent = '';
+    box.innerHTML = `<div class="mk-pres"><label class="field-label" for="mk-prompt">Your new presenter (a made-up person, edit freely)</label>
+      <textarea id="mk-prompt" class="input" rows="4">${escH(prompt)}</textarea>
+      <button type="button" class="sk-opt main" id="mk-go"><span class="sk-ic" aria-hidden="true">${ICON.shot}</span>
+        <span class="sk-tx"><b>Make my presenter</b><small>About $${price.toFixed(2)} · ready in about 20 seconds</small></span><span class="sk-go" aria-hidden="true">→</span></button></div>`;
+    document.getElementById('mk-go').onclick = async () => {
+      const go = document.getElementById('mk-go'); go.disabled = true;
+      msg.textContent = 'Making your presenter… about 20 seconds.';
+      const f = new FormData();
+      f.append('kind', 'presenter'); f.append('prompt', document.getElementById('mk-prompt').value);
+      f.append('quality', 'best'); f.append('count', '1');
+      try {
+        const r = await fetch('/images', { method: 'POST', body: f, headers: { Accept: 'application/json' } });
+        const d = await r.json(); if (!r.ok) throw new Error(d.detail || 'It didn’t start.');
+        const id = d.ids[0];
+        for (let k = 0; k < 60; k++) {
+          await new Promise(z => setTimeout(z, 3000));
+          const st = (await (await fetch('/api/images?ids=' + id)).json())[id] || {};
+          if (st.status === 'failed') throw new Error(st.error || 'The presenter didn’t come out. Try again.');
+          if (st.status === 'done') { usePresenter(id); suggSheet.close(); return; }
+        }
+        throw new Error('Still making it. It will be in Images when it’s done.');
+      } catch (e) { msg.textContent = e.message; go.disabled = false; }
+    };
+  }
+  function usePresenter(id) {
+    youInput.value = '';
+    document.getElementById('avatar-image').value = id;
+    you.querySelector('.preview')?.remove();
+    const img = document.createElement('img'); img.className = 'preview'; img.src = `/images/${id}.jpg`; img.alt = '';
+    you.prepend(img); you.classList.add('has', 'just-made');
+    you.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
   suggSheet.addEventListener('close', () => { const v = suggSheet.querySelector('video'); if (v) v.pause(); });
-  document.getElementById('sugg-shuffle').onclick = () => loadSugg(false);
-  document.getElementById('sugg-more').onclick = () => openStockWith(suggTheme);
-  // her idea, once typed, steers the next suggestions
-  document.getElementById('brief').addEventListener('change', () => loadSugg(true));
-  (window.requestIdleCallback || (f => setTimeout(f, 600)))(() => loadSugg(!!document.getElementById('brief').value.trim()));
+  rows.forEach(r => {
+    r.el.querySelector('.sugg-shuffle').onclick = () => loadSugg(r, false);
+    r.el.querySelector('.sugg-more').onclick = () => openStockWith(r.theme);
+  });
+  // her idea, once typed, steers both rows
+  const hasIdea = () => !!document.getElementById('brief').value.trim();
+  document.getElementById('brief').addEventListener('change', () => rows.forEach(r => loadSugg(r, true)));
+  (window.requestIdleCallback || (f => setTimeout(f, 600)))(() => rows.forEach(r => loadSugg(r, hasIdea())));
 
   // --- products: add, preview, remove (kept in one hidden input)
   const picker = document.getElementById('product-picker'), hidden = document.getElementById('products');

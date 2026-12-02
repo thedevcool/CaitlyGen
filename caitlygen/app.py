@@ -444,8 +444,8 @@ def stock_search(q: str = "", kind: str = "photo", source: str = "all", page: in
 
 
 @app.get("/api/stock/suggest")
-def stock_suggest(q: str = ""):
-    return JSONResponse(stock.suggest(q))
+def stock_suggest(q: str = "", mode: str = "people"):
+    return JSONResponse(stock.suggest(q, mode=mode))
 
 
 @app.post("/api/stock/save")
@@ -456,6 +456,23 @@ def stock_save(ref: str = Form(...)):
     except stock.StockError as e:
         raise HTTPException(400, str(e))
     return JSONResponse(_stock_public(a))
+
+
+@app.post("/api/stock/look")
+def stock_look(ref: str = Form(...)):
+    """A prompt for a NEW, made-up presenter in the style of a stock shot (about $0.01 on Anthropic, when available).
+    The stranger in the shot is never used as the presenter: nobody real is made to speak her ad."""
+    price = settings.prices.look_per_call
+    try:
+        costs.check(price, "Describing the look", "anthropic")
+        prompt = stock.look_prompt(ref)
+        if not prompt.startswith("a person like in a stock shot"):
+            costs.charge("image:look", "assistant", price)
+    except costs.BudgetExceeded:  # no Anthropic credit: a plain starting point she can edit
+        prompt = "a friendly person in their late 20s, casual outfit, warm smile, bright room"
+    except stock.StockError as e:
+        raise HTTPException(400, str(e))
+    return JSONResponse({"prompt": prompt, "price": settings.prices.image_best})
 
 
 @app.get("/api/stock/preview")

@@ -2,7 +2,7 @@
 (() => {
   const KEY = 'cg-tour', SEEN = 'cg-tour-seen-';
   // What's new: bump NEWS_ID (and the 'news' steps below) with each update; Umi shows it once, then it lives under ?.
-  const NEWS_ID = '2026-12-02b', NEWS_SEEN = 'cg-news-seen';
+  const NEWS_ID = '2026-12-02c', NEWS_SEEN = 'cg-news-seen';
   window.CG_NEWS_ID = NEWS_ID;
   const store = {
     get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
@@ -52,7 +52,8 @@
     news: [
       { path: '/', art: 'hello', mood: 'wave', title: 'What’s new ✦', body: 'Hi again! I’ve added a few things since you last looked. Let me show you, it only takes a moment.' },
       { path: '/', sel: ['.free-lib-btn'], title: 'Free photos & videos', body: 'Millions of free shots from Pexels, Pixabay and Openverse, right inside the app. Use one as your <b>product</b>, as a <b>cutaway</b> between your lines, or as the <b>background</b> behind you. No credit used.' },
-      { path: '/', sel: ['#sugg', '.free-lib-btn'], title: 'Suggested for you', body: 'I pick a few to get you going. Once you type your idea, they follow your words. Tap one to use it, ↻ for different ones, <b>More</b> for the full library.' },
+      { path: '/', sel: ['#sugg', '.free-lib-btn'], title: 'People ideas', body: 'Free shots of people that fit your idea: use one between your lines, or tap <b>Make a presenter like this</b> for a made-up person in that look who speaks your script. They follow your words once you type your idea.' },
+      { path: '/', sel: ['#sugg-p', '#thumbs'], title: 'Product ideas', body: 'Free product shots matched to what you’re selling. Use one <b>as the product</b> to try things out before you have your own photos. ↻ for different ones, <b>More</b> for the full library.' },
       { path: '/', sel: ['.prod-links', '#thumbs'], title: 'Also next to Products', body: 'The <b>Free library</b> link opens it here too. On a video’s Script tab, <b>+ Free photo or video</b> adds one to a video you’re already working on.' },
       { path: '/', sel: ['#cg-help'], title: 'Keep talking to me', body: 'Send me another message while I’m still answering: it waits in line and goes out as soon as I’m done.' },
       { path: '/stock', sel: ['#sk-form'], title: 'More places to search', body: 'One search covers <b>Pixabay</b>, <b>Unsplash</b>, <b>Openverse</b> and <b>Wikimedia Commons</b>: photos and videos, only ones that are free to use in ads. Pick a site from the list to search just that one.' },

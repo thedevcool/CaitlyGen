@@ -348,32 +348,97 @@ def search(q: str, kind: str = "photo", source: str = "all", page: int = 1, port
     return {"items": items, "notes": notes, "more": any(len(x) >= min(per, 20) for x in lists)}
 
 
-def suggest(q: str = "", n: int = 10) -> dict:
-    """A handful of photos and videos to tempt her on Studio: from her idea's words if given, else a random theme."""
-    import random
-
-    words = [w for w in re.findall(r"[A-Za-z]{3,}", q or "") if w.lower() not in _STOP][:3]
-    theme = " ".join(words) if words else random.choice(IDEAS)
-    page = random.randint(1, 3) if not words else 1
-    photos = search(theme, "photo", "all", page)
-    videos = search(theme, "video", "all", page)
-    mix: list[dict] = []
-    ps, vs = photos["items"], videos["items"]
-    random.shuffle(ps)
-    random.shuffle(vs)
-    while (ps or vs) and len(mix) < n:  # alternate, so both kinds show
-        if vs:
-            mix.append(vs.pop())
-        if ps and len(mix) < n:
-            mix.append(ps.pop())
-    if not mix and words:  # her words found nothing: fall back to a theme
-        return suggest("", n)
-    return {"theme": theme, "items": mix, "notes": {**photos["notes"], **videos["notes"]}}
-
-
 _STOP = {"the", "and", "for", "with", "my", "our", "your", "this", "that", "from", "seconds", "second", "end", "make",
          "video", "videos", "about", "order", "instagram", "tiktok", "women", "men", "people", "who", "are", "not", "but",
-         "have", "has", "just", "very", "really", "want", "need", "like", "ad", "ads"}
+         "have", "has", "just", "very", "really", "want", "need", "like", "ad", "ads", "ladies", "girls", "boys",
+         "students", "kids", "sell", "selling", "sells", "offer", "handmade", "natural", "new", "best", "buy", "now", "today", "link", "bio", "dms", "dm"}
+
+# What her idea is about -> what to show. (pattern, product searches, what people do with it)
+CATEGORIES = [
+    (r"shea|butter|cream|lotion|serum|skin|soap|balm|moistur|body oil|glow", ["skincare jar", "natural cosmetics"], "applying cream"),
+    (r"makeup|make-up|lipstick|lip gloss|lipgloss|foundation|lash|brow|nail", ["makeup products", "lipstick"], "applying makeup"),
+    (r"hair|wig|braid|shampoo|conditioner", ["hair care products", "hair oil bottle"], "hair care"),
+    (r"perfume|fragrance|scent|cologne", ["perfume bottle"], "wearing perfume"),
+    (r"sneaker|shoe|heel|sandal|slipper", ["sneakers", "shoes"], "walking"),
+    (r"bag|purse|tote", ["handbag"], "carrying handbag"),
+    (r"jewel|ring|necklace|bracelet|earring|bead|gold", ["gold jewelry", "necklace"], "wearing jewelry"),
+    (r"dress|cloth|fashion|shirt|ankara|fabric|outfit|wear|gown|abaya", ["clothing rack", "fashion flat lay"], "fashion"),
+    (r"juice|smoothie|drink|zobo|tea|coffee", ["fresh juice bottle", "drink"], "drinking"),
+    (r"food|snack|cake|bake|chin chin|cookie|bread|meal|spice|pepper|sauce|chops|pastry", ["homemade snacks", "food"], "eating"),
+    (r"candle|diffuser|home|decor", ["scented candle", "home decor"], "relaxing at home"),
+    (r"phone|gadget|charger|earbud|headphone|laptop", ["phone accessories", "gadgets"], "using phone"),
+    (r"baby|diaper|toddler", ["baby products"], "with baby"),
+    (r"gym|fitness|workout|protein", ["fitness gear"], "working out"),
+]
+AUDIENCE = [
+    (r"women|ladies|lady|woman|female|her\b", "woman"), (r"girls|teen", "young woman"), (r"mothers|moms|mums|mum|mom", "mother"),
+    (r"men\b|guys|man\b|male|gentlemen", "man"), (r"boys", "young man"), (r"kids|children|child", "child"),
+    (r"babies|baby", "mother and baby"), (r"students", "student"), (r"brides|bride|wedding", "bride"), (r"couples", "couple"),
+]
+PEOPLE_IDEAS = ["woman smiling", "friends laughing", "happy customer", "woman shopping", "man using phone",
+                "mother and child", "woman applying cream", "couple laughing", "people dancing", "woman unboxing"]
+PRODUCT_IDEAS = ["skincare jar", "perfume bottle", "gift box", "sneakers", "handbag", "gold jewelry", "scented candle",
+                 "cosmetics flat lay", "fresh juice bottle", "homemade snacks"]
+
+
+def themes(q: str, mode: str) -> list[str]:
+    """Searches that fit her idea: people for cutaways, or product shots."""
+    import random
+
+    text = (q or "").lower()
+    if not re.search(r"[a-z]{3,}", text):
+        pool = PEOPLE_IDEAS if mode == "people" else PRODUCT_IDEAS
+        return random.sample(pool, 2)
+    cat = next((c for c in CATEGORIES if re.search(c[0], text)), None)
+    who = next((w for pat, w in AUDIENCE if re.search(r"\b(?:for|to)\b[^.]*\b(?:" + pat + ")", text)), "")
+    if mode == "people":
+        person = who or "woman"
+        action = cat[2] if cat else "smiling"
+        return [f"{person} {action}", f"happy {person} smiling"]
+    m = re.search(r"\bmy ((?:[a-z']+ ){0,3}?[a-z']+)(?=\s*(?:[.,!;:]|\bfor\b|\bthat\b|\bwhich\b|\bwith\b|\bis\b|\band\b|$))", text)
+    phrase = m.group(1).strip() if m else ""
+    phrase = re.sub(r"^(?:new|brand new|own|homemade|handmade|natural|organic)\s+", "", phrase)
+    if not phrase:
+        words = [w for w in re.findall(r"[a-z]{3,}", text) if w not in _STOP]
+        phrase = " ".join(words[:2])
+    found = [phrase] if phrase else []
+    found += cat[1] if cat else []
+    return list(dict.fromkeys(x for x in found if x))[:3] or random.sample(PRODUCT_IDEAS, 2)
+
+
+def suggest(q: str = "", n: int = 10, mode: str = "people") -> dict:
+    """A handful of free photos and videos for Studio. mode='people': people for cutaways (videos and photos);
+    mode='products': product shots (photos). Steered by her idea's words, else a random theme."""
+    import random
+
+    mode = "products" if mode == "products" else "people"
+    picks = themes(q, mode)
+    page = 1 if q and q.strip() else random.randint(1, 3)
+    pools: list[list[dict]] = []
+    notes: dict[str, str] = {}
+    for i, theme in enumerate(picks[:2]):
+        kinds = ("video", "photo") if mode == "people" else ("photo",)
+        for kind in kinds:
+            r = search(theme, kind, "all", page if i == 0 else 1)
+            notes.update(r["notes"])
+            items = r["items"][:]
+            random.shuffle(items)
+            pools.append(items)
+    mix: list[dict] = []
+    seen: set[str] = set()
+    while any(pools) and len(mix) < n:  # take turns between themes and kinds
+        for pool in pools:
+            while pool:
+                it = pool.pop()
+                if it["ref"] not in seen:
+                    seen.add(it["ref"])
+                    mix.append(it)
+                    break
+            if len(mix) >= n:
+                break
+    if not mix and q and q.strip():  # her words found nothing: fall back to a theme
+        return suggest("", n, mode)
+    return {"theme": picks[0], "themes": picks, "mode": mode, "items": mix, "notes": notes}
 
 
 # ------------------------------------------------------------------ save (download + prepare)
@@ -503,6 +568,33 @@ def preview_file(ref: str) -> Path:
         for f in old[:-MAX_PREVIEWS]:
             f.unlink(missing_ok=True)
     return out
+
+
+def look_prompt(ref: str) -> str:
+    """How a new, made-up presenter in this shot's style should look (Claude describes clothes, hair, setting;
+    never the face). Falls back to the title when Claude isn't available."""
+    from .providers import llm
+
+    item, _ = _resolve(ref)
+    fallback = f"a person like in a stock shot of '{item.get('title') or 'a person'}', friendly expression, natural light"
+    thumb = item.get("thumb") or ""
+    d = settings.data_dir / "stock" / "looks"
+    d.mkdir(parents=True, exist_ok=True)
+    still = d / (hashlib.sha1(ref.encode()).hexdigest()[:20] + ".jpg")
+    try:
+        if settings.mock:
+            media.run(["-f", "lavfi", "-i", "color=c=0x996655:s=320x480", "-frames:v", "1", str(still)])
+        elif not still.exists():
+            if not thumb.startswith("http"):
+                return fallback
+            raw = d / (still.stem + ".src")
+            _download(thumb, raw, 8 * 1024 * 1024)
+            media.run(["-i", str(raw), "-frames:v", "1", "-vf", "scale='min(768,iw)':-2", str(still)])
+            raw.unlink(missing_ok=True)
+        return llm.presenter_look(still, item.get("title") or "")
+    except Exception as e:
+        log.info("Look description fell back to the title: %s", e)
+        return fallback
 
 
 def needs_preview(item: dict) -> bool:

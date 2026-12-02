@@ -1701,3 +1701,17 @@ body.pick-open { overflow: hidden; }
 #sk-else-msg:empty { display: none; }
 
 #sk-more[hidden], .sk-more [hidden] { display: none !important; }
+
+.sugg-note { margin: 2px 0 0; font-size: 11.5px; color: var(--muted); }
+.sugg-in { margin-top: 16px; }
+
+.mk-pres { display: grid; gap: 10px; }
+.mk-pres textarea { width: 100%; resize: vertical; font: 14px/1.45 var(--sans); padding: 10px 12px; border-radius: 12px; }
+#you.just-made { animation: pw-in .5s var(--ease); box-shadow: 0 0 0 2px rgba(143,227,176,.6); }
+/* the Studio columns never grow past the screen because of a sideways-scrolling row */
+.composer { grid-template-columns: 300px minmax(0, 1fr); }
+@media (max-width: 900px) { .composer { grid-template-columns: minmax(0, 1fr); } }
+.composer > * { min-width: 0; }
+.composer .panel, .composer .panel > div, .sugg { min-width: 0; }
+.sugg { max-width: 100%; overflow: hidden; }
+.sugg-row { max-width: 100%; }

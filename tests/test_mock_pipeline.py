@@ -1347,11 +1347,15 @@ def test_free_library(env):
 def test_free_library_suggestions(env):
     _, client, _ = env
     d = client.get("/api/stock/suggest").json()
-    assert d["theme"] and d["items"]
-    assert {i["kind"] for i in d["items"]} == {"photo", "video"}  # both kinds show
-    d = client.get("/api/stock/suggest", params={"q": "30 seconds for my shea butter, dry skin"}).json()
-    assert d["theme"] == "shea butter dry"  # her idea's words steer it
-    assert "sugg-row" in client.get("/").text
+    assert d["theme"] and d["items"] and d["mode"] == "people"
+    assert {i["kind"] for i in d["items"]} == {"photo", "video"}  # people: both kinds
+    idea = "30 seconds for my shea butter. For women with dry skin."
+    d = client.get("/api/stock/suggest", params={"q": idea}).json()
+    assert d["theme"] == "woman applying cream"  # her idea steers it
+    d = client.get("/api/stock/suggest", params={"q": idea, "mode": "products"}).json()
+    assert d["themes"][:2] == ["shea butter", "skincare jar"] and {i["kind"] for i in d["items"]} == {"photo"}
+    page = client.get("/").text
+    assert 'data-mode="people"' in page and 'data-mode="products"' in page
 
 
 
@@ -1393,3 +1397,15 @@ def test_free_library_webm_preview(env):
     r = client.get("/api/stock/preview", params={"ref": "wikimedia:video:12345"})
     assert r.status_code == 200 and r.headers["content-type"] == "video/mp4"
     assert client.get("/api/stock/preview", params={"ref": "wikimedia:photo:1"}).status_code == 400
+
+
+
+def test_presenter_from_stock_look(env):
+    """People suggestions offer a NEW made-up presenter in that look; the stock person never becomes the presenter."""
+    _, client, _ = env
+    item = client.get("/api/stock/suggest").json()["items"][0]
+    r = client.post("/api/stock/look", data={"ref": item["ref"]})
+    assert r.status_code == 200, r.text
+    assert r.json()["prompt"].startswith("a ")
+    page = client.get("/").text
+    assert "Make a presenter like this" in page and "mk-prompt" in page

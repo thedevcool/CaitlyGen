@@ -307,6 +307,36 @@ SOCIAL_SYSTEM = """You write the posts that go with a finished short vertical vi
 Rules: use only facts from the brief, the script and the plan. Never invent prices, discounts, results, statistics, medical or financial claims, or links; if the brief names where to order, use it, otherwise say "link in bio" (Instagram/TikTok) or "message me" (WhatsApp/Facebook). Match the language of the brief. Emojis: at most 2 per post, none if the brief's tone is formal. No hashtag stuffing. Each platform's post should read naturally there, not as a copy of the others."""
 
 
+LOOK_SYSTEM = """You write the description for generating a NEW, made-up presenter for a short video ad, inspired by
+the look of a stock photo. Describe only generic, non-identifying things: rough age range, gender presentation,
+hair style and colour, clothing, accessories, mood/expression, setting and lighting. Never describe distinctive
+facial features, never name or guess who the person is, and never ask to copy their face. One sentence, under 40
+words, starting with "a" (e.g. "a man in his 40s with short grey hair and a neat beard, navy suit and striped tie,
+calm confident look, inside a bright greenhouse"). If there is no person, describe a fitting presenter for the scene."""
+
+
+def presenter_look(image: Path, title: str = "") -> str:
+    """A description of the look in a stock shot, for making a new, fictional presenter in that style."""
+    if settings.mock:
+        return f"a woman in her late 20s with braids, cream knit top, warm smile, bright apartment ({title or 'stock shot'})"
+
+    import anthropic
+
+    response = anthropic.Anthropic().beta.messages.create(
+        model=settings.models.llm,
+        max_tokens=400,
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",
+        output_config={"effort": "low"},
+        system=LOOK_SYSTEM,
+        messages=[{"role": "user", "content": [{"type": "text", "text": f"Stock shot titled: {title[:120]}"}, _image_block(image)]}],
+    )
+    text = " ".join(b.text for b in response.content if getattr(b, "type", "") == "text").strip().strip('"')
+    if not text:
+        raise RuntimeError("No description came back.")
+    return text[:400]
+
+
 def _mock_social(platforms: list[str], title: str) -> SocialPack:
     posts = []
     for p in platforms:
