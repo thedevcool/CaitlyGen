@@ -57,7 +57,7 @@
     <div>
       <div style="display:flex;justify-content:space-between;align-items:baseline">
         <span class="field-label">Products</span>
-        <a href="/images" class="linkish small">From your gallery</a>
+        <span class="prod-links"><button type="button" class="linkish small" id="stock-open">Free library</button><span aria-hidden="true">·</span><a href="/images" class="linkish small">Your gallery</a></span>
       </div>
       <div class="thumbs" id="thumbs">
         {% for pid in picked_products %}
@@ -70,6 +70,12 @@
       </div>
       <input type="file" name="products" id="products" multiple hidden>
       <input type="hidden" name="product_images" id="product-images" value="{{ picked_products | join(',') }}">
+      <div class="stock-picks" id="stock-picks"{{ ' hidden' if not picked_stock }}>
+        <span class="field-label" style="margin:14px 0 8px">From the free library</span>
+        <div class="thumbs" id="stock-thumbs"></div>
+        <p class="faint small" style="margin:8px 0 0">Products show as your product; cutaways play between your lines (and can be the background behind you, in Edit).</p>
+      </div>
+      <input type="hidden" name="stock_items" id="stock-items" value="">
     </div>
 
     <hr class="hr">
@@ -192,6 +198,27 @@
   ['dragenter', 'dragover'].forEach(e => you.addEventListener(e, () => you.classList.add('over')));
   ['dragleave', 'drop'].forEach(e => you.addEventListener(e, () => you.classList.remove('over')));
 
+  // --- free library picks: products and cutaways (kept as "id:use" in one hidden input)
+  const stockPicks = {{ picked_stock | tojson }};
+  const stockBox = document.getElementById('stock-picks'), stockThumbs = document.getElementById('stock-thumbs'), stockItems = document.getElementById('stock-items');
+  function paintStock() {
+    stockItems.value = stockPicks.map(p => p.id + ':' + p.use).join(',');
+    stockBox.hidden = !stockPicks.length;
+    stockThumbs.innerHTML = '';
+    stockPicks.forEach((p, i) => {
+      const t = document.createElement('div'); t.className = 'thumb stock-thumb';
+      t.innerHTML = `<img src="/stock/file/${p.id}?poster=1" alt=""><span class="stock-use">${p.use === 'product' ? 'Product' : (p.kind === 'video' ? '▶ Cutaway' : 'Cutaway')}</span><button type="button" aria-label="Remove">✕</button>`;
+      t.querySelector('button').onclick = () => { stockPicks.splice(i, 1); paintStock(); };
+      stockThumbs.appendChild(t);
+    });
+  }
+  paintStock();
+  document.getElementById('stock-open').onclick = () => window.CaitlyStock && CaitlyStock.pick({}, (use, a) => {
+    if (stockPicks.some(p => p.id === a.id && p.use === use)) return;
+    if (stockPicks.length >= 12) return alert('Up to 12 free-library picks per video.');
+    stockPicks.push({ id: a.id, use, kind: a.kind, title: a.title }); paintStock();
+  });
+
   // --- products: add, preview, remove (kept in one hidden input)
   const picker = document.getElementById('product-picker'), hidden = document.getElementById('products');
   const thumbs = document.getElementById('thumbs'), addTile = thumbs.querySelector('.add');
@@ -203,9 +230,9 @@
   });
   function sync() {
     const dt = new DataTransfer(); products.forEach(f => dt.items.add(f)); hidden.files = dt.files;
-    thumbs.querySelectorAll('.thumb:not(.add)').forEach(t => t.remove());
+    thumbs.querySelectorAll('.thumb.up').forEach(t => t.remove());
     products.forEach((f, i) => {
-      const t = document.createElement('div'); t.className = 'thumb';
+      const t = document.createElement('div'); t.className = 'thumb up';
       t.innerHTML = `<img alt=""><button type="button" aria-label="Remove">✕</button>`;
       t.querySelector('img').src = URL.createObjectURL(f);
       t.querySelector('button').onclick = () => { products.splice(i, 1); sync(); };

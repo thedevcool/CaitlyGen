@@ -74,6 +74,9 @@ with _conn() as _c:
     if "project_id" not in {r[1] for r in _c.execute("PRAGMA table_info(jobs)")}:
         _c.execute("ALTER TABLE jobs ADD COLUMN project_id TEXT NOT NULL DEFAULT ''")  # '' = Unsorted
     _c.execute("CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, created REAL NOT NULL, name TEXT NOT NULL)")
+    # Free library: photos and videos saved from free sites (Pexels, Pixabay, Openverse), ready for the editor.
+    _c.execute("CREATE TABLE IF NOT EXISTS stock (id TEXT PRIMARY KEY, created REAL NOT NULL, ref TEXT NOT NULL UNIQUE, "
+               "kind TEXT NOT NULL, data TEXT NOT NULL)")
     # What happened to each video, in order: read by Umi AI (get_updates) and sent to its webhook.
     _c.execute("CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, "
                "video_id TEXT NOT NULL, type TEXT NOT NULL)")
@@ -270,6 +273,40 @@ def update_image(image_id: str, **fields: Any) -> None:
 def delete_image(image_id: str) -> None:
     with _lock, _conn() as c:
         c.execute("DELETE FROM images WHERE id=?", (image_id,))
+
+
+# ------------------------------------------------------------------ free library (stock photos and videos)
+def add_stock(asset: dict[str, Any]) -> None:
+    with _lock, _conn() as c:
+        c.execute("INSERT OR REPLACE INTO stock (id, created, ref, kind, data) VALUES (?,?,?,?,?)",
+                  (asset["id"], asset["created"], asset["ref"], asset["kind"], json.dumps(asset)))
+
+
+def _stock(r: sqlite3.Row | None) -> dict[str, Any] | None:
+    return json.loads(r["data"]) if r else None
+
+
+def get_stock(asset_id: str) -> dict[str, Any] | None:
+    with _conn() as c:
+        return _stock(c.execute("SELECT data FROM stock WHERE id=?", (asset_id,)).fetchone())
+
+
+def get_stock_by_ref(ref: str) -> dict[str, Any] | None:
+    with _conn() as c:
+        return _stock(c.execute("SELECT data FROM stock WHERE ref=?", (ref,)).fetchone())
+
+
+def list_stock(limit: int = 200, kind: str | None = None) -> list[dict[str, Any]]:
+    q, args = "SELECT data FROM stock", []
+    if kind:
+        q, args = q + " WHERE kind=?", [kind]
+    with _conn() as c:
+        return [_stock(r) for r in c.execute(q + " ORDER BY created DESC LIMIT ?", (*args, limit)).fetchall()]  # type: ignore[misc]
+
+
+def delete_stock(asset_id: str) -> None:
+    with _lock, _conn() as c:
+        c.execute("DELETE FROM stock WHERE id=?", (asset_id,))
 
 
 # ------------------------------------------------------------------ small key/value store (learning playbook)

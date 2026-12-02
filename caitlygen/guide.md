@@ -7,6 +7,7 @@ CaitlyGen is a personal studio for short UGC-style video ads (TikTok, Reels, Sho
 - **Socials** (/socials): connect TikTok, Instagram and Facebook for posting.
 - **Library** (/library): projects; each project page lists its videos with every version and scene.
 - **Images** (/images): make presenter photos, product scenes, studio clean-ups; gallery.
+- **Free library** (/stock, linked from Images, Studio and each video's Script tab): search free photos and videos.
 - **Learning** (/learning): the playbook CaitlyGen learned from your edits and results.
 - **Credit** (/wallet): balance, top-ups, spending history.
 - **Feature intro**: the first time the app opens, a few slides you swipe through show what CaitlyGen does (Studio, script, Edit & Director, render, Library, Images & research, learning, credit, the app). Watch it again any time: tap **?** in the top bar → **Watch the intro**, or [open the intro](/?intro=1). Its last slide offers **Start creating**, **Show me around** (the step-by-step tour) and installing the app.
@@ -46,6 +47,17 @@ CaitlyGen is a personal studio for short UGC-style video ads (TikTok, Reels, Sho
 - Presenter (a realistic made-up person), Product scene (your exact product in a setting; needs a product photo), Studio clean-up (needs a product photo), Anything.
 - Best ~$0.04, Draft ~$0.003. In the gallery: ☺ use as presenter, ▣ add as product, ✦ put the product in a new scene, ✕ delete. Then "New video with these".
 
+## Free library (free photos and videos)
+- Search millions of free photos and videos from **Pexels**, **Pixabay** and **Openverse** inside the app: open **Images → Free photos & videos**, or tap **Free library** next to Products on Studio, or **+ Free photo or video** under the lines on a video's Script tab. Choose Photos or Videos, a site (or all), and **Upright only** for 9:16 shots; the idea chips are quick starts.
+- Tap a result to preview it, then:
+  - **Use as the product** (photos): the video cuts to it as your product. Handy for testing before you have your own photos.
+  - **Use as a cutaway** / **Use in my video**: a shot between your lines (videos play, muted under your voice). On a video's Script tab it appears as one more shot button on every line (▶ marks a video); tap it on the lines you want. It can also be the **background behind you**: Edit → Background → Green/Blue screen or AI cut-out → pick the photo or clip.
+  - **Download** to keep it on your phone, or **add it to a video in progress**.
+- Everything you use is saved under **Saved to your library** for next time (videos are kept as upright clips up to 30 seconds). Free, no credit used. A video takes about 20 seconds to fetch.
+- Stock people are never used as the presenter (the person who speaks the ad): a real stranger would appear to recommend a product they never used, and the sites forbid it. The presenter is you, or a made-up person from Images → Presenter.
+- Licences: Pexels and Pixabay need no credit. Some Openverse photos (Creative Commons) ask for a credit line: the preview says so, and **Copy** puts it on your clipboard for your caption.
+- Videos come from Pexels and Pixabay, which each need a free key in the server's .env (PEXELS_API_KEY, PIXABAY_API_KEY); without them only Openverse photos show, and the page explains how to turn the others on.
+
 ## Learning
 - After you approve an edited script or rate a video, CaitlyGen updates its playbook. New scripts use it plus your best-performing scripts. You can add your own rules (never changed by the app), edit or delete lessons, pause, or reset.
 
@@ -69,6 +81,7 @@ CaitlyGen is a personal studio for short UGC-style video ads (TikTok, Reels, Sho
 - Once installed it opens full screen and stays signed in. If a password is set, you sign in once per device on the sign-in page.
 
 ## Troubleshooting
+- **Free library says a site needs a key, or refused the key**: get the free key (pexels.com/api, pixabay.com/api/docs), put it in the server's .env as PEXELS_API_KEY / PIXABAY_API_KEY, restart.
 - **Tapping a link seems to do nothing**: a thin bar at the very top shows the page is loading; some pages (a video with many versions) take a few seconds.
 - **"You're in a browser window, not the CaitlyGen app"**: on iPhone, links from other apps (like Umi AI) open in a browser window, not the installed app; that's an iPhone rule. Open **CaitlyGen** from the Home Screen instead: Umi's ideas wait on the Studio page.
 - **Why did one video cost about $4?** It was made from a photo: animating a photo is billed per second (~$0.20/s, so ~$4 for 30s). A video of yourself is lip-synced for $0.20 flat up to 40s.

@@ -52,7 +52,8 @@ def prepare(job: dict) -> None:
     if data.get("research"):
         db.update_job(jid, stage="research")
         try:
-            found, data["research_by"] = apprentice.research(jid, brief, products)
+            own = [p for p, lab in zip(products, labels) if "for a cutaway" not in lab] or products
+            found, data["research_by"] = apprentice.research(jid, brief, own)
             notes = found.notes
             data["research_notes"], data["research_sources"] = found.notes, found.sources
         except costs.BudgetExceeded:
@@ -69,7 +70,10 @@ def prepare(job: dict) -> None:
         for k, prompt in enumerate(images.scene_prompts(brief)[:n]):
             out = d / "in" / f"scene{k}.jpg"
             try:
-                fal.edit_image(prompt, products[:2], out)
+                own = [p for p, lab in zip(products, labels) if "for a cutaway" not in lab and not media.is_video(p)]
+                if not own:
+                    break
+                fal.edit_image(prompt, own[:2], out)
             except Exception as e:
                 log.warning("Scene %d failed: %s", k, e)
                 continue
@@ -110,11 +114,14 @@ def _swap_background(jid: str, job: dict, ed: dict, akey: str, avatar_video: Pat
                      cd: Path) -> Path:
     """Green/blue screen keying (free) or AI cut-out (paid once, then cached), onto the chosen backdrop."""
     drop = ed["backdrop"]
-    out = cd / f"bg_{edit._h(akey, ed['background'], drop)}.mp4"
+    picked = products[int(drop[8:])] if drop.startswith("product:") and int(drop[8:]) < len(products) else None
+    out = cd / f"bg_{edit._h(akey, ed['background'], drop, str(picked or ''))}.mp4"
     if out.exists():
         return out
     backdrop = None
-    if drop.startswith("product:"):
+    if drop.startswith("product:") and media.is_video(products[int(drop[8:])]):
+        backdrop = products[int(drop[8:])]  # a video background plays behind her
+    elif drop.startswith("product:"):
         backdrop = media.backdrop_image(drop, products[int(drop[8:])], None, cd / f"drop_{edit._h(drop)}.png")
     elif drop.startswith("color:"):
         backdrop = media.backdrop_image(drop, None, edit.COLOURS[drop[6:]], cd / f"drop_{edit._h(drop)}.png")
@@ -210,7 +217,12 @@ def render(job: dict) -> None:
             talk_n += 1
         else:
             img = products[seg.get("product_index", 0)] if products else Path(data["avatar"])
-            clips.append(media.product_clip(img, lengths[i], seg_audio[i], out, flash))
+            if media.is_video(img):  # a video cutaway from the free library
+                used = sum(1 for s2 in segments[:i] if s2["visual"] == "product" and s2.get("product_index") == seg.get("product_index"))
+                start = (used * 3.0) % max(1.0, media.duration(img) - 1)  # a later cut to the same clip shows a later moment
+                clips.append(media.video_cutaway(img, lengths[i], seg_audio[i], out, flash, start))
+            else:
+                clips.append(media.product_clip(img, lengths[i], seg_audio[i], out, flash))
     transitions = [edit.TRANSITIONS[s["transition"]][1] if i else None for i, s in enumerate(segments)]
     rough = media.assemble(clips, lengths, transitions, d / "rough.mp4")
 

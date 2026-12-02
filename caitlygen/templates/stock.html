@@ -1,0 +1,95 @@
+{% extends "embed.html" if embed else "base.html" %}
+{% block title %}Free photos & videos · CaitlyGen{% endblock %}
+{% block body %}
+{% if embed %}
+<header class="sk-embed-top">
+  <div><b>Free photos &amp; videos</b><small class="faint">Pick one for {{ 'this video' if job else 'your new video' }}</small></div>
+  <button type="button" class="icon-btn" id="sk-close" aria-label="Close">✕</button>
+</header>
+{% else %}
+<section class="hero fade">
+  <div>
+    <p class="eyebrow"><a href="/images" class="linkish">Images</a> · Free library</p>
+    <h1 class="display">Millions of shots,<br><em>free to use.</em></h1>
+    <p class="lede">Search free photos and videos from Pexels, Pixabay and Openverse. Use one as your product, as a cutaway between your lines, or as the background behind you, or just download it.</p>
+  </div>
+</section>
+{% endif %}
+
+<form id="sk-form" class="panel sk-search{{ ' fade fade-2' if not embed }}" role="search">
+  <div class="sk-row">
+    <input class="input" type="search" name="q" id="sk-q" value="{{ q }}" placeholder="Try: hands applying cream, busy market, gift box" aria-label="Search free photos and videos" autocomplete="off" enterkeyhint="search">
+    <button class="btn">Search</button>
+  </div>
+  <div class="sk-row sk-opts">
+    <div class="seg-ctl" role="radiogroup" aria-label="Photos or videos">
+      <input type="radio" id="sk-photo" name="kind" value="photo" {{ 'checked' if kind == 'photo' }}><label for="sk-photo">Photos</label>
+      <input type="radio" id="sk-video" name="kind" value="video" {{ 'checked' if kind == 'video' }}><label for="sk-video">Videos</label>
+    </div>
+    <select class="input sk-source" name="source" aria-label="Where to search">
+      <option value="all">All free sites</option>
+      {% for key, s in sources.items() %}<option value="{{ key }}">{{ s.name }}{{ '' if s.ready else ' (needs a key)' }}</option>{% endfor %}
+    </select>
+    <label class="sk-check"><input type="checkbox" name="portrait" checked> Upright only</label>
+  </div>
+  <div class="sk-chips" aria-label="Ideas">
+    {% for idea in ['hands applying cream', 'happy customer', 'busy market', 'gift box', 'kitchen', 'beach sunset', 'phone shopping', 'skincare routine'] %}
+    <button type="button" class="chip" data-q="{{ idea }}">{{ idea }}</button>
+    {% endfor %}
+  </div>
+</form>
+
+<div id="sk-notes" class="sk-notes" aria-live="polite"></div>
+<div id="sk-results" class="sk-grid" aria-live="polite"></div>
+<div class="sk-more"><button type="button" class="btn ghost" id="sk-more" hidden>Show more</button></div>
+
+<section class="sk-saved" id="sk-saved"{{ ' hidden' if not saved }}>
+  <h2 class="section">Saved to your library</h2>
+  <div class="sk-grid">
+    {% for a in saved %}
+    <button type="button" class="sk-tile saved" data-asset="{{ a.id }}" data-kind="{{ a.kind }}" data-title="{{ a.title }}" data-credit="{{ a.credit }}" data-license="{{ a.license }}" data-page="{{ a.page_url }}" data-seconds="{{ a.seconds }}" data-credit-needed="{{ 1 if a.credit_needed else 0 }}">
+      <img src="/stock/file/{{ a.id }}?poster=1" alt="" loading="lazy">
+      {% if a.kind == 'video' %}<span class="sk-dur">▶ {{ a.seconds|round|int }}s</span>{% endif %}
+    </button>
+    {% endfor %}
+  </div>
+</section>
+
+{% set setup = sources.values() | rejectattr('ready') | list %}
+{% if setup and not embed %}
+<details class="panel more sk-setup fade fade-3">
+  <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>Turn on more free sites</summary>
+  <ol class="small muted" style="margin:12px 0 0;padding-left:20px;display:grid;gap:6px">
+    {% for s in setup %}<li><b>{{ s.name }}</b>: make a free account, get the key at {{ s.get }}, then put it in the server's <code>.env</code> as <code>{{ s.env }}=…</code> and restart CaitlyGen.</li>{% endfor %}
+  </ol>
+  <p class="small faint" style="margin:10px 0 0">Openverse works with no key (photos only). Videos come from Pexels and Pixabay.</p>
+</details>
+{% endif %}
+
+<p class="faint small sk-credit">Photos and videos from <a href="https://www.pexels.com" target="_blank" rel="noopener">Pexels</a>, <a href="https://pixabay.com" target="_blank" rel="noopener">Pixabay</a> and <a href="https://openverse.org" target="_blank" rel="noopener">Openverse</a>. People in stock shots never speak for your product: they appear as cutaways or backgrounds, not as the presenter.</p>
+
+<dialog id="sk-sheet" class="sk-sheet" aria-labelledby="sk-title">
+  <form method="dialog" class="sk-sheet-top"><button class="icon-btn" aria-label="Close">✕</button></form>
+  <div class="sk-view" id="sk-view"></div>
+  <h3 id="sk-title"></h3>
+  <p class="small muted" id="sk-by"></p>
+  <p class="small sk-need" id="sk-need" hidden></p>
+  <div class="sk-actions" id="sk-actions"></div>
+  {% if not embed and in_progress %}
+  <div class="sk-addto" id="sk-addto">
+    <span class="field-label" style="margin:0">Or add it to a video in progress</span>
+    <div class="sk-addrow">
+      <select class="input" id="sk-job" aria-label="Video">
+        {% for j in in_progress %}<option value="{{ j.id }}">{{ (j.data.script.title if j.data.script else j.brief)[:48] or 'Untitled' }}</option>{% endfor %}
+      </select>
+      <button type="button" class="btn sm ghost" id="sk-addjob">Add as a shot</button>
+    </div>
+  </div>
+  {% endif %}
+  <p class="small" id="sk-msg" aria-live="polite"></p>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script>window.SK = {{ {'embed': embed, 'job': job.id if job else '', 'mock': mock} | tojson }};</script>
+<script src="/static/stock.js?v=1" defer></script>
+{% endblock %}

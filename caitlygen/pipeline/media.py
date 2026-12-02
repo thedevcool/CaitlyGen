@@ -152,6 +152,18 @@ def product_clip(image: Path, seconds: float, audio: Path, out: Path, flash: boo
     return out
 
 
+def video_cutaway(video: Path, seconds: float, audio: Path, out: Path, flash: bool = False, start: float = 0.0) -> Path:
+    """A video cutaway (e.g. a free-library clip): fills the frame, its own sound muted under the voice,
+    looped if the line runs longer than the clip."""
+    W, H = settings.width, settings.height
+    vf = (f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={FPS},setsar=1"
+          + (f",{FLASH}" if flash else "") + "[v]")
+    run(["-stream_loop", "-1", "-ss", f"{start:.2f}", "-i", str(video), "-i", str(audio),
+         "-filter_complex", vf, "-map", "[v]", "-map", "1:a", "-t", f"{seconds:.3f}",
+         *VCODEC, *ACODEC, str(out)])
+    return out
+
+
 def concat_clips(clips: list[Path], out: Path) -> Path:
     args: list[str] = []
     for c in clips:
@@ -311,7 +323,10 @@ def replace_background(fg: Path, out: Path, key: str, backdrop: Path | None, blu
         colour = "0x00d639" if key == "green" else "0x1a5cff"
         cut = (f"[0:v]{cover},chromakey={colour}:0.14:0.08,despill=type={'green' if key == 'green' else 'blue'},"
                f"format=yuva420p[fg]")
-    if backdrop is not None:
+    if backdrop is not None and is_video(backdrop):  # a moving background (free-library clip), looped
+        bg_in = ["-stream_loop", "-1", "-i", str(backdrop)]
+        bg = f"[1:v]{cover},fps={FPS},setsar=1[bg]"
+    elif backdrop is not None:
         bg_in = ["-loop", "1", "-i", str(backdrop)]
         bg = f"[1:v]{cover},setsar=1[bg]"
     else:  # 'portrait mode': the original footage, blurred, behind the sharp presenter

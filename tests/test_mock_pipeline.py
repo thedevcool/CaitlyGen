@@ -1280,3 +1280,65 @@ def test_birthday_gift(env):
         assert "Hi, Oméa" in login
     finally:
         gift.clear(); gift.update(old)
+
+
+def test_free_library(env):
+    """Search, save a photo and a clip, start a video with them, add another to the video in progress,
+    and render with the clip as a cutaway and as a moving background."""
+    tmp, client, worker = env
+    from caitlygen import db
+    from caitlygen.pipeline import media
+
+    r = client.get("/api/stock/search", params={"q": "cream", "kind": "video"})
+    items = r.json()["items"]
+    assert items and items[0]["kind"] == "video"
+    assert client.get("/stock", params={"q": "cream"}).status_code == 200
+    assert "sk-embed-top" in client.get("/stock", params={"embed": "1"}).text
+    vid = client.post("/api/stock/save", data={"ref": items[0]["ref"]}).json()
+    photo_ref = client.get("/api/stock/search", params={"q": "cream"}).json()["items"][0]["ref"]
+    pic = client.post("/api/stock/save", data={"ref": photo_ref}).json()
+    assert client.post("/api/stock/save", data={"ref": photo_ref}).json()["id"] == pic["id"]  # saved once
+    assert client.post("/api/stock/save", data={"ref": "evil:photo:../../x"}).status_code == 400
+    assert client.get(f"/stock/file/{vid['id']}?poster=1").status_code == 200
+    assert "Saved to your library" in client.get("/stock").text
+
+    # Studio arrives with the picks filled in
+    page = client.get("/", params={"stock": f"{pic['id']}:product,{vid['id']}:shot"}).text
+    assert pic["id"] in page and vid["id"] in page
+
+    files = [("avatar", ("me.mp4", (tmp / "me.mp4").read_bytes()))]
+    r = client.post("/jobs", files=files, data={"brief": "Ad for my shea butter.", "target_seconds": "15",
+                                                 "stock_items": f"{pic['id']}:product,{vid['id']}:video"},
+                    follow_redirects=False)
+    assert r.status_code == 303, r.text
+    job_id = r.headers["location"].rsplit("/", 1)[1]
+    job = _run_until(worker, "review", db, job_id)
+    assert job["status"] == "review", job["error"]
+    labels = job["data"]["product_labels"]
+    assert labels[0].startswith("free stock photo used as the product")
+    assert labels[1].startswith("free stock video clip for a cutaway")
+    assert client.get(f"/media/{job_id}/product1?still=1").headers["content-type"].startswith("image/")
+
+    # add the photo again as a cutaway to the video in progress
+    r = client.post(f"/jobs/{job_id}/stock", data={"asset_id": pic["id"], "use": "shot"})
+    assert r.status_code == 200 and r.json()["index"] == 2
+    job = db.get_job(job_id)
+    segs = job["data"]["script"]["segments"]
+    segs[1] = {**segs[1], "visual": "product", "product_index": 1}  # cut to the video clip
+    segs[2] = {**segs[2], "visual": "product", "product_index": 2}
+    data = job["data"]
+    data["edit"] = {**data.get("edit", {}), "background": "green", "backdrop": "product:1"}  # clip behind her
+    db.update_job(job_id, data=data)
+    r = client.post(f"/jobs/{job_id}/script", data={"script_json": json.dumps({"segments": segs}), "action": "approve"},
+                    follow_redirects=False)
+    assert r.status_code == 303
+    job = _run_until(worker, "done", db, job_id)
+    assert job["status"] == "done", job["error"]
+    out = Path(job["data"]["output"])
+    v = next(s for s in media.probe(out)["streams"] if s["codec_type"] == "video")
+    assert (v["width"], v["height"]) == (720, 1280)
+    assert job["data"]["edit"]["backdrop"] == "product:1"
+
+    # rendering jobs can't take new shots; removing from the library keeps the video's own copy
+    assert client.post(f"/stock/{vid['id']}/delete").status_code == 200
+    assert db.get_stock(vid["id"]) is None and Path(db.get_job(job_id)["data"]["products"][1]).exists()

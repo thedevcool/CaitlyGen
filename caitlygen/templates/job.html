@@ -244,7 +244,9 @@
 <div data-tab="script"><div class="timeline" id="timeline" aria-hidden="true"></div>
 <div class="timeline-legend"><span>0s · drag shots to reorder</span><span id="total">—</span></div>
 <div class="lines" id="lines"></div>
-<button type="button" class="btn ghost sm add-line" id="add">+ Add a line</button></div>
+<div class="add-row"><button type="button" class="btn ghost sm add-line" id="add">+ Add a line</button>
+<button type="button" class="btn ghost sm" id="add-stock">+ Free photo or video</button></div>
+<p class="faint small" id="stock-msg" aria-live="polite" style="margin:8px 0 0"></p></div>
 
 <section class="panel editp" id="edit" data-tab="edit">
   <h2 class="section">Edit</h2>
@@ -276,7 +278,7 @@
       <p class="faint small bg-hint" style="margin:0">Green or blue screen: filmed in front of one? It's keyed out free. AI cut-out works on any footage, about ${{ '%.2f' % prices.cutout_per_sec }} per second on camera, once.</p>
       <div class="drops" id="drops">
         <input type="radio" name="backdrop" id="bd-blur" value="blur" {{ 'checked' if ed.backdrop == 'blur' }}><label for="bd-blur" class="drop-opt" title="Your footage, blurred"><i style="background-image:url(/media/{{ job.id }}/poster);filter:blur(4px)"></i><span>Blur</span></label>
-        {% for i in range(n_products) %}<input type="radio" name="backdrop" id="bd-p{{ i }}" value="product:{{ i }}" {{ 'checked' if ed.backdrop == 'product:' ~ i }}><label for="bd-p{{ i }}" class="drop-opt"><i style="background-image:url(/media/{{ job.id }}/product{{ i }})"></i><span>Photo {{ i + 1 }}</span></label>{% endfor %}
+        {% for i in range(n_products) %}<input type="radio" name="backdrop" id="bd-p{{ i }}" value="product:{{ i }}" {{ 'checked' if ed.backdrop == 'product:' ~ i }}><label for="bd-p{{ i }}" class="drop-opt"><i style="background-image:url(/media/{{ job.id }}/product{{ i }}?still=1)"></i><span>{{ ('Clip ' if (job.data.product_labels or [])[i:i+1] and 'video clip' in job.data.product_labels[i] else 'Photo ') ~ (i + 1) }}</span></label>{% endfor %}
         {% for name, hex in colours.items() %}<input type="radio" name="backdrop" id="bd-{{ name }}" value="color:{{ name }}" {{ 'checked' if ed.backdrop == 'color:' ~ name }}><label for="bd-{{ name }}" class="drop-opt"><i style="background:#{{ hex[2:] }}"></i><span>{{ name|capitalize }}</span></label>{% endfor %}
       </div>
     </div>
@@ -380,7 +382,7 @@
   document.querySelectorAll('.dchips .chip').forEach(c => c.onclick = () => sendDirector(c.textContent));
   dlog.scrollTop = dlog.scrollHeight;
 
-  const N = {{ job.data.products | length }}, MODE = {{ job.mode | tojson }}, P = {{ prices | tojson }}, ID = {{ job.id | tojson }};
+  let N = {{ job.data.products | length }}; const MODE = {{ job.mode | tojson }}, P = {{ prices | tojson }}, ID = {{ job.id | tojson }};
   let segs = {{ script.segments | tojson }};
   const LABELS = {{ (job.data.product_labels or []) | tojson }};
   const lines = document.getElementById('lines'), tl = document.getElementById('timeline');
@@ -395,7 +397,7 @@
       b.style.flexGrow = secs(s.say) + (+s.hold || 0);
       if (s.sticker && s.sticker !== 'none') b.dataset.st = '★';
       if (s.sfx && s.sfx !== 'none') b.dataset.fx = '♪';
-      if (s.visual === 'product') { b.className = 'prod'; b.style.backgroundImage = `url(/media/${ID}/product${s.product_index})`; }
+      if (s.visual === 'product') { b.className = 'prod'; b.style.backgroundImage = `url(/media/${ID}/product${s.product_index}?still=1)`; }
       else b.className = 'you';
       if (i && s.transition && s.transition !== 'cut') b.classList.add('tx');
       b.dataset.i = i; tl.appendChild(b);
@@ -509,8 +511,9 @@
       let shots = `<button type="button" class="shot ${seg.visual === 'avatar' ? 'on' : ''}" data-v="avatar">You</button>`;
       for (let p = 0; p < N; p++) {
         const on = seg.visual === 'product' && seg.product_index === p;
-        const ai = (LABELS[p] || '').startsWith('AI');
-        shots += `<button type="button" class="shot ${on ? 'on' : ''}" data-v="product" data-p="${p}" title="${ai ? 'AI scene' : 'Product'} ${p + 1}"><img src="/media/${ID}/product${p}" alt="">${p + 1}${ai ? '<span class="ai">✦</span>' : ''}</button>`;
+        const lab = LABELS[p] || '', ai = lab.startsWith('AI'), free = lab.startsWith('free stock'), clip = lab.includes('video clip');
+        const what = ai ? 'AI scene' : free ? (clip ? 'Free video' : 'Free photo') : 'Product';
+        shots += `<button type="button" class="shot ${on ? 'on' : ''}" data-v="product" data-p="${p}" title="${what} ${p + 1}"><img src="/media/${ID}/product${p}?still=1" alt="">${p + 1}${ai ? '<span class="ai">✦</span>' : clip ? '<span class="ai">▶</span>' : ''}</button>`;
       }
       el.innerHTML = `<span class="num" title="Drag to reorder">${String(i + 1).padStart(2, '0')}</span>
         <div><textarea rows="1" aria-label="Line ${i + 1}">${esc(seg.say)}</textarea>
@@ -553,6 +556,27 @@
     segs.push({ visual: 'avatar', product_index: 0, say: '' }); render();
     lines.lastElementChild?.querySelector('textarea').focus();
   };
+  // free library: add a photo or clip as one more shot (and background option), without leaving the page
+  function addDrop(i, kind) {
+    const drops = document.getElementById('drops'); if (!drops || drops.querySelector(`#bd-p${i}`)) return;
+    const inp = document.createElement('input'); inp.type = 'radio'; inp.name = 'backdrop'; inp.id = `bd-p${i}`; inp.value = `product:${i}`;
+    const lab = document.createElement('label'); lab.htmlFor = inp.id; lab.className = 'drop-opt';
+    lab.innerHTML = `<i style="background-image:url(/media/${ID}/product${i}?still=1)"></i><span>${kind === 'video' ? 'Clip' : 'Photo'} ${i + 1}</span>`;
+    const before = drops.querySelector('input[value^="color:"]');
+    drops.insertBefore(inp, before); drops.insertBefore(lab, before);
+  }
+  const addStock = document.getElementById('add-stock'), stockMsg = document.getElementById('stock-msg');
+  if (addStock) addStock.onclick = () => window.CaitlyStock && CaitlyStock.pick({ job: ID }, async (use, a) => {
+    stockMsg.textContent = 'Adding it…';
+    try {
+      const r = await fetch(`/jobs/${ID}/stock`, { method: 'POST', body: new URLSearchParams({ asset_id: a.id, use }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.detail || 'Couldn’t add it.');
+      LABELS[d.index] = d.label; N = Math.max(N, d.index + 1); addDrop(d.index, d.kind); render();
+      stockMsg.textContent = `Added as shot ${d.index + 1}. Tap it on any line to cut to it`
+        + (d.kind === 'video' ? ', or pick it as the background in Edit (with green screen or AI cut-out).' : '.');
+    } catch (e) { stockMsg.textContent = e.message; }
+  });
   document.getElementById('sf').addEventListener('submit', e => {
     document.getElementById('sj').value = JSON.stringify({ segments: segs });
     document.getElementById('ej').value = JSON.stringify(readEdit());

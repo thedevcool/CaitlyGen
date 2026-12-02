@@ -5,6 +5,7 @@ import dataclasses
 
 import anyio
 import json
+import re
 import logging
 import os
 import secrets
@@ -23,7 +24,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
 
-from . import apprentice, costs, db, learning, music, social, umi, vault, worker
+from . import apprentice, costs, db, learning, music, social, stock, umi, vault, worker
 from .config import settings
 from .pipeline import edit, images, media
 from .providers import assistant, fal, llm
@@ -250,6 +251,7 @@ def index(request: Request):
         draft = d if d and d["status"] == "draft" else None
     umi_inbox = [] if draft else [j for j in db.list_jobs(60) if j["status"] == "draft" and j["data"].get("from_umi_ai")][:5]
     picked = [i for i in request.query_params.get("products", "").split(",") if i]
+    picked_stock = _stock_picks(request.query_params.get("stock", ""))
     if draft:
         picked = draft["data"].get("draft_products", []) + picked
     return TEMPLATES.TemplateResponse(request, "index.html", {
@@ -259,6 +261,7 @@ def index(request: Request):
         "draft": draft, "umi_inbox": umi_inbox,
         "picked_me": request.query_params.get("me", ""),
         "picked_products": picked[:MAX_PRODUCTS],
+        "picked_stock": [{"id": a["id"], "use": use, "kind": a["kind"], "title": a["title"]} for a, use in picked_stock],
         "gallery": [i for i in db.list_images(60) if i["status"] == "done"],
         "remaining": costs.balance(),
         "credit": costs.credit(),
@@ -295,6 +298,18 @@ def wallet_update(action: str = Form(...), usd: float = Form(...), note: str = F
     return RedirectResponse("/wallet", status_code=303)
 
 
+def _stock_picks(raw: str) -> list[tuple[dict, str]]:
+    """'id:use,id:use' from the free library -> saved assets with how to use them (product or shot)."""
+    out = []
+    for part in (raw or "").split(","):
+        aid, _, use = part.strip().partition(":")
+        a = db.get_stock(aid) if aid else None
+        if a and Path(a["path"]).exists():
+            use = "product" if use == "product" and a["kind"] == "photo" else "shot"
+            out.append((a, use))
+    return out[:12]
+
+
 def _gallery_file(image_id: str) -> Path:
     img = db.get_image(image_id.strip())
     if not img or img["status"] != "done" or not Path(img["path"]).exists():
@@ -308,6 +323,7 @@ def create_job(
     avatar_image: str = Form(""),
     products: list[UploadFile] = File(default=[]),
     product_images: str = Form(""),
+    stock_items: str = Form(""),
     narration: UploadFile | None = File(default=None),
     voice_sample: UploadFile | None = File(default=None),
     brief: str = Form(""),
@@ -322,7 +338,8 @@ def create_job(
 ):
     products = [p for p in products if _has_file(p)]
     picked = [i for i in product_images.split(",") if i.strip()]
-    if len(products) + len(picked) > MAX_PRODUCTS:
+    from_stock = _stock_picks(stock_items)
+    if len(products) + len(picked) + sum(1 for _, u in from_stock if u == "product") > MAX_PRODUCTS:
         raise HTTPException(400, f"Use up to {MAX_PRODUCTS} product images.")
     if not _has_file(avatar) and not avatar_image.strip():
         raise HTTPException(400, "Add a video or photo of yourself, or pick a presenter from Images.")
@@ -363,12 +380,20 @@ def create_job(
             dest = d / f"gallery{k}{src.suffix}"
             shutil.copy(src, dest)
             product_paths.append(dest)
+        stock_labels = []
+        for k, (asset, use) in enumerate(from_stock):  # free-library photos and clips (copied: the job keeps its own)
+            src = Path(asset["path"])
+            dest = d / f"stock{k}{src.suffix}"
+            shutil.copy(src, dest)
+            product_paths.append(dest)
+            stock_labels.append(stock.label(asset, use))
         data = {
             **keep,
             "poster": str(poster),
             "avatar": str(av),
             "products": [str(x) for x in product_paths],
-            "product_labels": ["real photo"] * len(products) + ["from your gallery"] * len(picked),
+            "product_labels": ["real photo"] * len(products) + ["from your gallery"] * len(picked) + stock_labels,
+            "stock_credits": [a["credit"] for a, _ in from_stock if a.get("credit_needed")],
             "target_seconds": target_seconds,
             "captions": captions,
             "auto_approve": auto_approve,
@@ -399,6 +424,89 @@ def _pick_project(project_id: str, new_name: str) -> str:
 
 
 # ------------------------------------------------------------------ image studio
+# ------------------------------------------------------------------ free library (Pexels, Pixabay, Openverse)
+@app.get("/stock")
+def stock_page(request: Request, q: str = "", kind: str = "photo", embed: bool = False, job: str = ""):
+    """Search free photos and videos. embed=1: opened as a picker from Studio or a video page."""
+    target = db.get_job(job) if job else None
+    return TEMPLATES.TemplateResponse(request, "stock.html", {
+        "active": "images", "q": q[:120], "kind": "video" if kind == "video" else "photo", "embed": embed,
+        "job": target, "sources": stock.status(), "saved": db.list_stock(60),
+        "in_progress": [j for j in db.list_jobs(20) if j["status"] in ("review", "done", "failed")][:6],
+        "mock": settings.mock, "remaining": costs.balance(), "credit": costs.credit(),
+    })
+
+
+@app.get("/api/stock/search")
+def stock_search(q: str = "", kind: str = "photo", source: str = "all", page: int = 1, portrait: bool = True):
+    return JSONResponse(stock.search(q, kind, source, page, portrait))
+
+
+@app.post("/api/stock/save")
+def stock_save(ref: str = Form(...)):
+    """Download one item to the server, ready for the editor (a video can take ~20 seconds)."""
+    try:
+        a = stock.save(ref)
+    except stock.StockError as e:
+        raise HTTPException(400, str(e))
+    return JSONResponse(_stock_public(a))
+
+
+def _stock_public(a: dict) -> dict:
+    return {k: a.get(k) for k in ("id", "ref", "kind", "title", "author", "author_url", "page_url", "license",
+                                  "license_url", "credit", "credit_needed", "seconds", "source")}
+
+
+@app.get("/stock/file/{asset_id}")
+def stock_file(asset_id: str, poster: bool = False, download: bool = False):
+    a = db.get_stock(asset_id)
+    if not a:
+        raise HTTPException(404)
+    path = Path(a["poster"] if poster else a["path"])
+    if not path.exists():
+        raise HTTPException(404)
+    name = re.sub(r"[^A-Za-z0-9]+", "-", a["title"] or a["kind"]).strip("-")[:50] or a["kind"]
+    return FileResponse(path, filename=f"{name}{path.suffix}" if download else None,
+                        headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.post("/stock/{asset_id}/delete")
+def stock_delete(asset_id: str):
+    stock.delete(asset_id)
+    return JSONResponse({"ok": True})
+
+
+@app.post("/jobs/{job_id}/stock")
+def job_add_stock(job_id: str, asset_id: str = Form(...), use: str = Form("shot")):
+    """Add a free-library photo or clip to a video in progress; it becomes one more shot to cut to."""
+    job = _job_or_404(job_id)
+    if job["status"] not in ("review", "done", "failed"):
+        raise HTTPException(409, "Add shots once the script is written (not while it's being made).")
+    a = db.get_stock(asset_id)
+    if not a or not Path(a["path"]).exists():
+        raise HTTPException(404, "That free-library item is gone.")
+    use = "product" if use == "product" and a["kind"] == "photo" else "shot"
+    data = job["data"]
+    products = data.setdefault("products", [])
+    if len(products) >= 16:
+        raise HTTPException(400, "This video already has 16 photos and clips.")
+    labels = data.setdefault("product_labels", ["real photo"] * len(products))
+    labels += ["real photo"] * (len(products) - len(labels))
+    src = Path(a["path"])
+    dest = job_dir(job_id) / "in" / f"stock_{a['id']}{src.suffix}"
+    dest.parent.mkdir(exist_ok=True)
+    if str(dest) in products:
+        i = products.index(str(dest))
+        return JSONResponse({"index": i, "label": labels[i], "kind": a["kind"], "existing": True})
+    shutil.copy(src, dest)
+    products.append(str(dest))
+    labels.append(stock.label(a, use))
+    if a.get("credit_needed"):
+        data.setdefault("stock_credits", []).append(a["credit"])
+    db.update_job(job_id, data=data)
+    return JSONResponse({"index": len(products) - 1, "label": labels[-1], "kind": a["kind"]})
+
+
 @app.get("/images")
 def images_page(request: Request):
     return TEMPLATES.TemplateResponse(request, "images.html", {
@@ -1123,7 +1231,7 @@ def rewrite(job_id: str, brief: str = Form("")):
 
 
 @app.get("/media/{job_id}/{kind}")
-def job_media(job_id: str, kind: str):
+def job_media(job_id: str, kind: str, still: bool = False):
     """Poster (finished thumbnail or presenter frame) and product photos, for the studio UI."""
     job = _job_or_404(job_id)
     data, d = job["data"], job_dir(job_id)
@@ -1142,6 +1250,11 @@ def job_media(job_id: str, kind: str):
             path = Path(products[i])
     if path is None or not path.exists():
         raise HTTPException(404)
+    if still and kind.startswith("product") and path.suffix.lower() in (".mp4", ".mov", ".webm", ".m4v"):
+        frame = path.with_name(path.stem + "_still.jpg")
+        if not frame.exists():
+            media.run(["-ss", "0.8", "-i", str(path), "-frames:v", "1", "-vf", "scale=360:-2", "-q:v", "5", str(frame)])
+        path = frame
     return FileResponse(path, headers={"Cache-Control": "private, max-age=3600"})
 
 
