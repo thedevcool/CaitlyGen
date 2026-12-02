@@ -1370,3 +1370,18 @@ def test_free_library_links_and_uploads(env):
     assert client.get(f"/stock/file/{v['id']}?poster=1").status_code == 200
     page = client.get("/stock").text
     assert "More free sites" in page and "mixkit.co" in page and "Add from your phone" in page
+
+
+
+def test_free_library_more_sources(env):
+    _, client, _ = env
+    from caitlygen import stock
+
+    assert {"unsplash", "wikimedia", "openverse", "pixabay"} <= set(stock.status())
+    assert stock._wiki_ok("CC BY 4.0") and stock._wiki_ok("CC0") and stock._wiki_ok("Public domain")
+    assert not stock._wiki_ok("CC BY-SA 4.0") and not stock._wiki_ok("GFDL") and not stock._wiki_ok("CC BY-NC 2.0")
+    r = client.post("/api/stock/link", data={"url": "https://unsplash.com/photos/woman-smiling-AbCdEfGhIjK"})
+    assert r.status_code == 200, r.text
+    r = client.post("/api/stock/link", data={"url": "https://commons.wikimedia.org/wiki/File:Market_in_Lagos.jpg"})
+    assert r.status_code == 200, r.text
+    assert "Wikimedia" in client.get("/stock").text

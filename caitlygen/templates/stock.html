@@ -11,7 +11,7 @@
   <div>
     <p class="eyebrow"><a href="/images" class="linkish">Images</a> · Free library</p>
     <h1 class="display">Millions of shots,<br><em>free to use.</em></h1>
-    <p class="lede">Search free photos and videos from Pexels, Pixabay and Openverse. Use one as your product, as a cutaway between your lines, or as the background behind you, or just download it.</p>
+    <p class="lede">Search free photos and videos from Pixabay, Unsplash, Openverse and Wikimedia Commons. Use one as your product, as a cutaway between your lines, or as the background behind you, or just download it.</p>
   </div>
 </section>
 {% endif %}
@@ -83,11 +83,11 @@
   <ol class="small muted" style="margin:12px 0 0;padding-left:20px;display:grid;gap:6px">
     {% for s in setup %}<li><b>{{ s.name }}</b>: make a free account, get the key at {{ s.get }}, then put it in the server's <code>.env</code> as <code>{{ s.env }}=…</code> and restart CaitlyGen.</li>{% endfor %}
   </ol>
-  <p class="small faint" style="margin:10px 0 0">Openverse works with no key (photos only). Pexels isn't giving out new keys, so for Pexels use <b>More free sites</b> above: paste a Pexels link, or download and add from your phone.</p>
+  <p class="small faint" style="margin:10px 0 0">Openverse and Wikimedia Commons work with no key. Pexels isn't giving out new keys, so for Pexels use <b>More free sites</b> above: paste a Pexels link, or download and add from your phone.</p>
 </details>
 {% endif %}
 
-<p class="faint small sk-credit">Photos and videos from <a href="https://www.pexels.com" target="_blank" rel="noopener">Pexels</a>, <a href="https://pixabay.com" target="_blank" rel="noopener">Pixabay</a> and <a href="https://openverse.org" target="_blank" rel="noopener">Openverse</a>. People in stock shots never speak for your product: they appear as cutaways or backgrounds, not as the presenter.</p>
+<p class="faint small sk-credit">Photos and videos from <a href="https://pixabay.com" target="_blank" rel="noopener">Pixabay</a>, <a href="https://unsplash.com/?utm_source=caitlygen&amp;utm_medium=referral" target="_blank" rel="noopener">Unsplash</a>, <a href="https://openverse.org" target="_blank" rel="noopener">Openverse</a>, <a href="https://commons.wikimedia.org" target="_blank" rel="noopener">Wikimedia Commons</a> and <a href="https://www.pexels.com" target="_blank" rel="noopener">Pexels</a>. People in stock shots never speak for your product: they appear as cutaways or backgrounds, not as the presenter.</p>
 
 <dialog id="sk-sheet" class="sk-sheet" aria-labelledby="sk-title">
   <form method="dialog" class="sk-sheet-top"><button class="icon-btn" aria-label="Close">✕</button></form>
@@ -112,5 +112,5 @@
 {% endblock %}
 {% block scripts %}
 <script>window.SK = {{ {'embed': embed, 'job': job.id if job else '', 'mock': mock} | tojson }};</script>
-<script src="/static/stock.js?v=4" defer></script>
+<script src="/static/stock.js?v=5" defer></script>
 {% endblock %}

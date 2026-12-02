@@ -334,7 +334,7 @@ What you type in the Guide is sent to the model provider you choose. Free endpoi
 
 **Images → Free photos & videos** (also **Free library** on Studio and **+ Free photo or video** on a video's Script tab) searches Pexels, Pixabay and Openverse. Pick a result to use it **as the product**, as a **cutaway** between your lines (videos play muted under the voice), or as the **background** behind you (Edit → Background), or to download it. Picks are saved on the server as upright clips (≤30s) or JPEGs so renders never wait on the internet; they cost nothing.
 
-Keys are free: put `PEXELS_API_KEY` (pexels.com/api) and `PIXABAY_API_KEY` (pixabay.com/api/docs) in `.env` and restart. Openverse photos work without a key. Stock people are deliberately never offered as the presenter: lip-syncing a real stranger into an endorsement breaks the sites' licences and misleads viewers.
+Sources: Pixabay (photos + videos, free key `PIXABAY_API_KEY` from pixabay.com/api/docs), Unsplash (photos, free key `UNSPLASH_ACCESS_KEY` from unsplash.com/developers), Openverse (CC photos, no key), Wikimedia Commons (photos + videos, no key) and Pexels (only with `PEXELS_API_KEY`; Pexels has paused new keys, but Pexels page links pasted into **More free sites** work without one). Only licences free of share-alike/non-commercial terms are offered. Put keys in `.env` and restart. Stock people are deliberately never offered as the presenter: lip-syncing a real stranger into an endorsement breaks the sites' licences and misleads viewers.
 
 ## What's new (Umi shows each update)
 

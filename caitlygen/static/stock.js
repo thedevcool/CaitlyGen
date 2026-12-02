@@ -6,7 +6,7 @@
   const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const form = $('#sk-form'), results = $('#sk-results'), notes = $('#sk-notes'), more = $('#sk-more');
   const sheet = $('#sk-sheet'), msg = $('#sk-msg');
-  const NAMES = { pexels: 'Pexels', pixabay: 'Pixabay', openverse: 'Openverse', mock: 'Test library' };
+  const NAMES = { pexels: 'Pexels', pixabay: 'Pixabay', unsplash: 'Unsplash', openverse: 'Openverse', wikimedia: 'Wikimedia', mock: 'Test library', own: 'Your phone', link: 'Link' };
   let page = 1, busy = false, current = null;
   const svg = d => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   const ICONS = {
@@ -48,7 +48,7 @@
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'sk-tile';
     b.innerHTML = `<img src="${esc(it.thumb)}" alt="${esc(it.title)}" loading="lazy" referrerpolicy="no-referrer">`
-      + (it.kind === 'video' ? `<span class="sk-dur">▶ ${Math.round(it.duration || 0)}s</span>` : '')
+      + (it.kind === 'video' ? `<span class="sk-dur">▶${it.duration ? ` ${Math.round(it.duration)}s` : ''}</span>` : '')
       + `<span class="sk-src">${esc(NAMES[it.source] || it.source)}</span>` + (it.saved ? '<span class="sk-have">Saved</span>' : '');
     b.onclick = () => open(it);
     return b;

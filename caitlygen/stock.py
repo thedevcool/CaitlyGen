@@ -36,8 +36,14 @@ SOURCES = {
                "get": "pexels.com/api"},
     "pixabay": {"name": "Pixabay", "kinds": ("photo", "video"), "home": "https://pixabay.com", "env": "PIXABAY_API_KEY",
                 "get": "pixabay.com/api/docs"},
+    "unsplash": {"name": "Unsplash", "kinds": ("photo",), "home": "https://unsplash.com", "env": "UNSPLASH_ACCESS_KEY",
+                 "get": "unsplash.com/developers"},
     "openverse": {"name": "Openverse", "kinds": ("photo",), "home": "https://openverse.org", "env": "", "get": ""},
+    "wikimedia": {"name": "Wikimedia Commons", "kinds": ("photo", "video"), "home": "https://commons.wikimedia.org",
+                  "env": "", "get": ""},
 }
+KEYLESS = ("openverse", "wikimedia")
+UNSPLASH_UTM = "utm_source=caitlygen&utm_medium=referral"
 MAX_PHOTO_BYTES = 30 * 1024 * 1024
 MAX_VIDEO_BYTES = 250 * 1024 * 1024
 MAX_CLIP_SECONDS = 30
@@ -55,7 +61,7 @@ def _key(source: str) -> str:
 
 
 def available(source: str) -> bool:
-    return settings.mock or source == "openverse" or bool(_key(source))
+    return settings.mock or source in KEYLESS or bool(_key(source))
 
 
 def status() -> dict:
@@ -130,7 +136,7 @@ def _openverse(q: str, kind: str, page: int, n: int, portrait: bool) -> list[dic
         return []
     # only licences that allow commercial use and changes: an ad is both
     # 20 is the most Openverse gives without a key
-    params = {"q": q[:200], "page_size": min(n, 20), "page": page, "license_type": "commercial,modification", "mature": "false"}
+    params = {"q": q[:200], "page_size": min(n, 20), "page": page, "license": "cc0,pdm,by", "mature": "false"}
     if portrait:
         params["aspect_ratio"] = "tall"
     r = httpx.get("https://api.openverse.org/v1/images/", params=params, headers=UA, timeout=TIMEOUT)
@@ -163,7 +169,112 @@ def _mock(q: str, kind: str, page: int, n: int, portrait: bool) -> list[dict]:
     return out
 
 
-SEARCHERS = {"pexels": _pexels, "pixabay": _pixabay, "openverse": _openverse}
+# ------------------------------------------------------------------ Unsplash (photos, free key)
+def _unsplash(q: str, kind: str, page: int, n: int, portrait: bool) -> list[dict]:
+    if kind != "photo":
+        return []
+    params = {"query": q[:100], "per_page": min(n, 30), "page": page, "content_filter": "high",
+              **({"orientation": "portrait"} if portrait else {})}
+    r = httpx.get("https://api.unsplash.com/search/photos", params=params,
+                  headers={"Authorization": f"Client-ID {_key('unsplash')}", "Accept-Version": "v1", **UA}, timeout=TIMEOUT)
+    _raise(r, "Unsplash")
+    return [_unsplash_item(it) for it in r.json().get("results", [])]
+
+
+def _unsplash_item(it: dict) -> dict:
+    user, urls, links = it.get("user") or {}, it.get("urls") or {}, it.get("links") or {}
+    name = user.get("name") or "an Unsplash photographer"
+    title = (it.get("alt_description") or it.get("description") or "Unsplash photo").strip().capitalize()
+    return {"ref": f"unsplash:photo:{it['id']}", "source": "unsplash", "kind": "photo",
+            "thumb": urls.get("small") or urls.get("thumb", ""), "preview": urls.get("regular") or urls.get("small", ""),
+            "w": it.get("width"), "h": it.get("height"), "duration": None, "title": title[:120],
+            "author": name, "author_url": f"{(user.get('links') or {}).get('html', 'https://unsplash.com')}?{UNSPLASH_UTM}",
+            "page_url": f"{links.get('html', 'https://unsplash.com')}?{UNSPLASH_UTM}",
+            "license": "Unsplash License", "license_url": "https://unsplash.com/license", "credit_needed": False,
+            "credit": f"Photo by {name} on Unsplash"}
+
+
+# ------------------------------------------------------------------ Wikimedia Commons (photos + videos, no key)
+WIKI_API = "https://commons.wikimedia.org/w/api.php"
+FREE_LICENCES = ("cc0", "public domain", "pd", "cc by 1", "cc by 2", "cc by 3", "cc by 4", "cc-by-1", "cc-by-2",
+                 "cc-by-3", "cc-by-4", "no restrictions")
+
+
+def _wiki_ok(lic: str) -> bool:
+    """Only licences with no share-alike / non-commercial strings attached: an ad mustn't inherit a licence."""
+    lic = (lic or "").lower()
+    return bool(lic) and "sa" not in re.split(r"[\s-]+", lic) and "nc" not in re.split(r"[\s-]+", lic) \
+        and "gfdl" not in lic and any(lic.startswith(x) or x in lic for x in FREE_LICENCES)
+
+
+def _strip_html(t: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", t or "")).strip()
+
+
+def _wiki_query(extra: dict, kind: str) -> list[dict]:
+    if kind == "video":
+        props = {"prop": "videoinfo", "viprop": "url|size|mime|extmetadata|derivatives", "viurlwidth": 400}
+    else:
+        props = {"prop": "imageinfo", "iiprop": "url|size|mime|extmetadata", "iiurlwidth": 400}
+    r = httpx.get(WIKI_API, params={"action": "query", "format": "json", "formatversion": 2, **props, **extra},
+                  headers=UA, timeout=TIMEOUT)
+    _raise(r, "Wikimedia Commons")
+    pages = (r.json().get("query") or {}).get("pages") or []
+    out = []
+    for pg in sorted(pages, key=lambda x: x.get("index", 0)):
+        info = (pg.get("videoinfo") if kind == "video" else pg.get("imageinfo")) or []
+        if not info:
+            continue
+        it = _wiki_item(pg, info[0], kind)
+        if it:
+            out.append(it)
+    return out
+
+
+def _wiki_item(pg: dict, info: dict, kind: str) -> dict | None:
+    meta = info.get("extmetadata") or {}
+    lic = _strip_html((meta.get("LicenseShortName") or {}).get("value", ""))
+    if not _wiki_ok(lic):
+        return None
+    mime = info.get("mime", "")
+    if kind == "video" and not mime.startswith("video/"):
+        return None
+    if kind == "photo" and mime not in ("image/jpeg", "image/png", "image/webp"):
+        return None
+    title = re.sub(r"^File:|\.[A-Za-z0-9]+$", "", pg.get("title", "")).replace("_", " ")
+    author = _strip_html((meta.get("Artist") or {}).get("value", ""))[:120] or "unknown"
+    public = any(x in lic.lower() for x in ("cc0", "public domain", "no restrictions")) or lic.lower() == "pd"
+    page = info.get("descriptionurl") or f"https://commons.wikimedia.org/?curid={pg.get('pageid')}"
+    item = {"ref": f"wikimedia:{kind}:{pg.get('pageid')}", "source": "wikimedia", "kind": kind,
+            "thumb": info.get("thumburl", ""), "preview": info.get("thumburl", "") if kind == "video" else info.get("thumburl", ""),
+            "w": info.get("width"), "h": info.get("height"), "duration": info.get("duration"),
+            "title": title[:120] or "Wikimedia Commons", "author": author, "author_url": "", "page_url": page,
+            "license": lic, "license_url": (meta.get("LicenseUrl") or {}).get("value", ""),
+            "credit_needed": not public,
+            "attribution": f"“{title}” by {author}, {lic}, via Wikimedia Commons" if not public else ""}
+    if kind == "video":
+        ders = [d for d in info.get("derivatives") or [] if d.get("src") and 0 < (d.get("height") or 0) <= 1080]
+        best = min(ders, key=lambda d: abs((d.get("height") or 0) - 720), default=None)
+        item["file"] = (best or {}).get("src") or (info.get("url") if (info.get("size") or 0) < MAX_VIDEO_BYTES else "")
+        item["preview"] = (min(ders, key=lambda d: d.get("height") or 9999, default={}) or {}).get("src", "") or item["file"]
+        if not item["file"]:
+            return None
+    else:
+        item["file"] = info.get("thumburl", "").replace("/400px-", "/1600px-") if (info.get("width") or 0) > 1600 else info.get("url", "")
+        item["preview"] = info.get("thumburl", "").replace("/400px-", "/800px-") if (info.get("width") or 0) > 800 else info.get("url", "")
+    return item
+
+
+def _wikimedia(q: str, kind: str, page: int, n: int, portrait: bool) -> list[dict]:
+    want = "filetype:video" if kind == "video" else "filetype:bitmap"
+    # ask for more than needed: files with share-alike licences are left out afterwards
+    items = _wiki_query({"generator": "search", "gsrsearch": f"{q[:100]} {want}", "gsrnamespace": 6,
+                         "gsrlimit": min(n * 3, 50), "gsroffset": (page - 1) * min(n * 3, 50)}, kind)
+    return items[:n]
+
+
+SEARCHERS = {"pexels": _pexels, "pixabay": _pixabay, "unsplash": _unsplash, "openverse": _openverse,
+             "wikimedia": _wikimedia}
 _CACHE: dict[tuple, tuple[float, list[dict]]] = {}  # (source, q, kind, page, portrait) -> results, kept an hour
 CACHE_SECONDS = 3600
 IDEAS = ["skincare routine", "hands applying cream", "happy woman smiling", "gift box", "shopping bags", "coffee morning",
@@ -224,7 +335,7 @@ def search(q: str, kind: str = "photo", source: str = "all", page: int = 1, port
             log.warning("%s search failed: %s", s, e)
             notes[s] = f"{SOURCES[s]['name']} didn't answer. Try again."
 
-    with ThreadPoolExecutor(max_workers=3) as ex:
+    with ThreadPoolExecutor(max_workers=5) as ex:
         list(ex.map(one, ready))
     items: list[dict] = []
     lists = [results.get(s, []) for s in ready]
@@ -313,6 +424,30 @@ def _resolve(ref: str) -> tuple[dict, str]:
                 raise StockError("Pixabay has no download for that video.")
             return item, pick["url"]
         return item, it.get("largeImageURL") or it.get("webformatURL", "")
+    if source == "unsplash":
+        h = {"Authorization": f"Client-ID {_key('unsplash')}", "Accept-Version": "v1", **UA}
+        r = httpx.get(f"https://api.unsplash.com/photos/{sid}", headers=h, timeout=TIMEOUT)
+        _raise(r, "Unsplash")
+        it = r.json()
+        # Unsplash asks apps to report each use through its download endpoint, which also hands over the file link
+        dl = (it.get("links") or {}).get("download_location")
+        file_url = ""
+        if dl:
+            d = httpx.get(dl, headers=h, timeout=TIMEOUT)
+            if d.status_code == 200:
+                file_url = d.json().get("url", "")
+        file_url = file_url or (it.get("urls") or {}).get("full", "")
+        if file_url:
+            file_url += ("&" if "?" in file_url else "?") + "w=1600&q=85&fm=jpg"
+        return _unsplash_item(it), file_url
+    if source == "wikimedia":
+        if not sid.isdigit():
+            raise StockError("That isn't a Wikimedia Commons file.")
+        items = _wiki_query({"pageids": sid}, kind)
+        if not items:
+            raise StockError("That Wikimedia file isn't one the app can use (its licence asks for share-alike, "
+                             "or it isn't a photo or video).")
+        return items[0], items[0]["file"]
     r = httpx.get(f"https://api.openverse.org/v1/images/{sid}/", headers=UA, timeout=TIMEOUT)
     _raise(r, "Openverse")
     it = r.json()
@@ -429,13 +564,14 @@ def _store(ref: str, item: dict, fetch) -> dict:
 
 # ------------------------------------------------------------------ from a link, or a file from her phone
 SITES = {"pexels.com": "Pexels", "pixabay.com": "Pixabay", "mixkit.co": "Mixkit", "coverr.co": "Coverr",
-         "unsplash.com": "Unsplash", "videvo.net": "Videvo"}
+         "unsplash.com": "Unsplash", "videvo.net": "Videvo", "commons.wikimedia.org": "Wikimedia Commons"}
 BROWSE = [  # free sites to look around on (opened in a new tab: they can't be shown inside the app)
     {"name": "Pexels", "url": "https://www.pexels.com/videos/", "what": "Photos and videos"},
     {"name": "Pixabay", "url": "https://pixabay.com/videos/", "what": "Photos and videos"},
     {"name": "Mixkit", "url": "https://mixkit.co/free-stock-video/", "what": "Videos"},
     {"name": "Coverr", "url": "https://coverr.co/", "what": "Videos"},
     {"name": "Unsplash", "url": "https://unsplash.com/", "what": "Photos"},
+    {"name": "Wikimedia", "url": "https://commons.wikimedia.org/wiki/Main_Page", "what": "Photos and videos"},
 ]
 
 
@@ -452,6 +588,25 @@ def add_link(url: str) -> dict:
     if u.scheme not in ("http", "https") or not u.hostname:
         raise StockError("Paste a full link, starting with https://")
     site = _site(u.hostname)
+    if site == "Unsplash":
+        um = re.search(r"/photos/(?:[^/]*-)?([A-Za-z0-9_-]{11})/?$", u.path)
+        if um and available("unsplash"):
+            return save(f"unsplash:photo:{um.group(1)}")
+        raise StockError("Add your free Unsplash key to use Unsplash links (or download it and add it from your phone).")
+    if site == "Wikimedia Commons":
+        wm = re.search(r"/wiki/(File:[^?#]+)", u.path)
+        if not wm:
+            raise StockError("Paste the link of a file page on Wikimedia Commons (it has File: in it).")
+        from urllib.parse import unquote
+        title = unquote(wm.group(1))
+        if settings.mock:
+            return save("wikimedia:photo:1")
+        for kind in ("video", "photo"):
+            items = _wiki_query({"titles": title}, kind)
+            if items:
+                return save(items[0]["ref"])
+        raise StockError("That Wikimedia file can't be used here: its licence asks for share-alike, "
+                         "or it isn't a photo or video.")
     m = re.search(r"/(photos?|videos?|illustrations|vectors)/[^/]*?-?(\d{3,})/?$", u.path)
     if site in ("Pexels", "Pixabay") and m and not u.hostname.startswith(("images.", "videos.", "cdn.")):
         kind = "video" if m.group(1).startswith("video") else "photo"
