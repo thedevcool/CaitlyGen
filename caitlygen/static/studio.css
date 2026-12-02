@@ -1715,3 +1715,14 @@ body.pick-open { overflow: hidden; }
 .composer .panel, .composer .panel > div, .sugg { min-width: 0; }
 .sugg { max-width: 100%; overflow: hidden; }
 .sugg-row { max-width: 100%; }
+
+/* tour on phones: a compact card docked at the bottom; the page scrolls the highlighted thing above it */
+@media (max-width: 699px) {
+  .tour-card.sheet { padding: 14px 16px 12px; border-radius: 20px; max-height: 46vh; overflow-y: auto; }
+  .tour-card.sheet .umi-row { display: none; }
+  .tour-card.sheet .tour-step { margin-top: 8px; }
+  .tour-card.sheet h3 { font-size: 22px; margin: 2px 0 6px; }
+  .tour-card.sheet .tour-body { font-size: 14px; line-height: 1.5; }
+  .tour-card.sheet .tour-actions { margin-top: 12px; }
+  .tour-card.sheet .tour-actions .btn { height: 38px; }
+}

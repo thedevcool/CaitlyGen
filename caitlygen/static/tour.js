@@ -97,12 +97,21 @@
     removeEventListener('resize', place); removeEventListener('scroll', place);
     document.removeEventListener('keydown', onKey);
     if (root) { root.classList.add('out'); const r = root; setTimeout(() => r.remove(), 280); }
-    root = null; document.body.classList.remove('touring');
+    root = null; document.body.classList.remove('touring'); document.body.style.paddingBottom = '';
   }
   function onKey(e) {
     if (e.key === 'Escape') end(false);
     if (e.key === 'ArrowRight') go(1);
     if (e.key === 'ArrowLeft') go(-1);
+  }
+
+  // is it (or something holding it) pinned to the screen, so scrolling won't move it?
+  function pinned(el) {
+    for (; el && el !== document.body; el = el.parentElement) {
+      const pos = getComputedStyle(el).position;
+      if (pos === 'fixed' || pos === 'sticky') return true;
+    }
+    return false;
   }
 
   function place() {
@@ -122,13 +131,18 @@
       Object.assign(hole.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px` });
       if (phone) {
         card.style.left = ''; card.classList.add('sheet');
-        const ch = card.offsetHeight;
-        if (r.bottom > innerHeight - tabbar - ch - 24) {  // target is low on screen: put the card above it
-          card.classList.add('sheet-top'); card.style.bottom = '';
-          card.style.top = `${Math.max(64, r.top - ch - 18)}px`;
-        } else {
-          card.classList.remove('sheet-top'); card.style.top = ''; card.style.bottom = `${tabbar + 12}px`;
-        }
+        const ch = card.offsetHeight, head = (($('header.top') || {}).offsetHeight || 64);
+        // things pinned low on the screen (chat button, save bar) can't scroll: the card goes to the top instead
+        const atTop = pinned(target) && r.top > innerHeight / 2;
+        card.classList.toggle('sheet-top', atTop);
+        if (atTop) { card.style.bottom = ''; card.style.top = `${head + 8}px`; }
+        else { card.style.top = ''; card.style.bottom = `${tabbar + 12}px`; }
+        // a tall target: light up only the part that isn't under the card
+        const cardTop = atTop ? head + 8 : innerHeight - tabbar - 12 - ch, cardBottom = atTop ? head + 8 + ch : innerHeight;
+        let t = r.top - pad, bt = r.bottom + pad;
+        if (!atTop && bt > cardTop - 8 && t < cardTop - 40) bt = cardTop - 8;
+        if (atTop && t < cardBottom + 8 && bt > cardBottom + 40) t = cardBottom + 8;
+        Object.assign(hole.style, { top: `${t}px`, height: `${Math.max(0, bt - t)}px` });
         return;
       }
       card.classList.remove('sheet-top');
@@ -179,10 +193,27 @@
     const bk = $('.tour-back', card); if (bk) bk.onclick = () => go(-1);
     const cta = $('.tour-card a.btn', root); if (cta) cta.onclick = () => end(true);
     if (target) {
-      const r = target.getBoundingClientRect();
       const phone = innerWidth < 700;
-      const want = phone ? innerHeight * 0.22 : innerHeight * 0.3;
-      if (r.top < 70 || r.bottom > innerHeight * (phone ? 0.55 : 0.85)) scrollTo({ top: scrollY + r.top - want, behavior: 'smooth' });
+      if (phone) { card.classList.add('sheet'); card.classList.remove('center', 'sheet-top'); }
+      const tabbar = phone ? (($('.tabbar') || {}).offsetHeight || 0) : 0;
+      const ch = card.offsetHeight;
+      // room at the end of the page, so anything can scroll up clear of the card
+      document.body.style.paddingBottom = phone ? `${ch + tabbar + 48}px` : '';
+      const r = target.getBoundingClientRect();
+      const head = (($('header.top') || {}).offsetHeight || 64);
+      const top = head + 12;
+      const free = phone ? innerHeight - tabbar - ch - 24 : innerHeight - 24;  // bottom of the clear space
+      if (phone && pinned(target)) {
+        // pinned things don't scroll; place() moves the card out of their way
+      } else if (phone) {
+        // tall targets: show their top; short ones: centre them in the clear space
+        const want = r.height >= free - top ? top : top + (free - top - r.height) / 2;
+        if (Math.abs(r.top - want) > 6) scrollTo({ top: scrollY + r.top - want, behavior: 'smooth' });
+      } else if (r.top < top || r.bottom > innerHeight * 0.85) {
+        scrollTo({ top: scrollY + r.top - innerHeight * 0.3, behavior: 'smooth' });
+      }
+    } else {
+      document.body.style.paddingBottom = '';
     }
     place(); setTimeout(place, 380); setTimeout(place, 800);
     (nx || card).focus({ preventScroll: true });
