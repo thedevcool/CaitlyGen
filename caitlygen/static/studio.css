@@ -1586,9 +1586,6 @@ body.embedded .wrap { padding-top: max(12px, env(safe-area-inset-top)); padding-
 .sk-sheet #sk-by { margin: 0; } .sk-sheet #sk-by a { color: inherit; }
 .sk-need { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: rgba(255,179,138,.08); border: 1px solid rgba(255,179,138,.25); }
 .sk-actions { display: grid; gap: 8px; margin-top: 16px; }
-.sk-actions .btn { height: auto; min-height: 50px; padding: 10px 18px; flex-direction: column; gap: 2px; }
-.sk-actions .btn small { font-weight: 400; font-size: 12px; opacity: .7; }
-.sk-actions .sk-remove { min-height: 40px; color: var(--muted); }
 .sk-addto { margin-top: 16px; display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
 .sk-addrow { display: flex; gap: 8px; } .sk-addrow select { flex: 1; min-width: 0; height: 40px; }
 #sk-msg { margin: 12px 0 0; min-height: 1em; }
@@ -1619,5 +1616,28 @@ body.pick-open { overflow: hidden; }
 #stock-msg { margin-left: 44px !important; }
 @media (max-width: 640px) { .add-row, #stock-msg { margin-left: 32px !important; } }
 
-.sk-actions .btn { width: 100%; white-space: normal; text-align: center; }
 .prod-links { white-space: nowrap; gap: 8px; }
+
+/* free-library sheet: what to do with it, as tappable option cards */
+.sk-actions { gap: 10px; }
+.sk-opt { position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 14px; width: 100%;
+  padding: 12px 16px 12px 12px; border-radius: 18px; border: 1px solid var(--line-2); background: var(--surface-2); color: var(--ink);
+  text-align: left; cursor: pointer; font: inherit; transition: transform .2s var(--ease), border-color .2s, background .2s; -webkit-tap-highlight-color: transparent; }
+.sk-opt:hover { border-color: rgba(255,179,138,.45); transform: translateY(-1px); }
+.sk-opt:active { transform: scale(.985); }
+.sk-opt:disabled { opacity: .55; cursor: progress; transform: none; }
+.sk-ic { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: rgba(255,255,255,.06); color: #ffb38a; }
+.sk-tx { display: grid; gap: 2px; min-width: 0; }
+.sk-tx b { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+.sk-tx small { font-size: 12.5px; line-height: 1.35; color: var(--muted); }
+.sk-go { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; color: var(--muted);
+  background: rgba(255,255,255,.05); transition: transform .2s var(--ease), background .2s, color .2s; }
+.sk-opt:hover .sk-go { transform: translateX(2px); color: var(--ink); }
+.sk-opt.main { border-color: transparent;
+  background: linear-gradient(var(--surface-2), var(--surface-2)) padding-box, linear-gradient(120deg, #ffd9c2, #ffb38a 40%, #ff5a2e) border-box;
+  border: 1px solid transparent; box-shadow: 0 10px 30px -12px rgba(255,90,46,.45); }
+.sk-opt.main .sk-ic { background: linear-gradient(140deg, #ffb38a, #ff5a2e); color: #1a0a04; }
+.sk-opt.main .sk-go { background: var(--ink); color: #0a0a0a; }
+.sk-remove { justify-self: center; display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 8px 12px; border: 0; border-radius: 999px;
+  background: none; color: var(--muted); font: 500 13px var(--sans); cursor: pointer; }
+.sk-remove:hover { color: #ff8a6b; background: rgba(255,90,46,.08); }

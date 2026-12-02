@@ -8,6 +8,13 @@
   const sheet = $('#sk-sheet'), msg = $('#sk-msg');
   const NAMES = { pexels: 'Pexels', pixabay: 'Pixabay', openverse: 'Openverse', mock: 'Test library' };
   let page = 1, busy = false, current = null;
+  const svg = d => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const ICONS = {
+    product: svg('<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/>'),
+    shot: svg('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5v5l4.5-2.5z" fill="currentColor"/>'),
+    download: svg('<path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M5 19h14"/>'),
+    remove: svg('<path d="M4 7h16M9 7V5h6v2M7 7l1 12h8l1-12"/>'),
+  };
 
   const opts = () => {
     const f = new FormData(form);
@@ -69,8 +76,10 @@
     acts.push(['shot', it.kind === 'video' ? 'Use in my video' : 'Use as a cutaway', it.kind === 'video' ? 'A cutaway between your lines, or the background behind you' : 'A mood shot between your lines, or a background']);
     if (!C.embed) acts.push(['download', 'Download', 'Save it to your phone or computer']);
     if (it.asset && !C.embed) acts.push(['remove', 'Remove from library', '']);
-    $('#sk-actions').innerHTML = acts.map(([a, label, hint], i) =>
-      `<button type="button" class="btn ${i ? 'ghost' : ''} ${a === 'remove' ? 'sk-remove' : ''}" data-a="${a}"><span>${esc(label)}</span>${hint ? `<small>${esc(hint)}</small>` : ''}</button>`).join('');
+    $('#sk-actions').innerHTML = acts.map(([a, label, hint], i) => a === 'remove'
+      ? `<button type="button" class="sk-remove" data-a="remove">${ICONS.remove}<span>${esc(label)}</span></button>`
+      : `<button type="button" class="sk-opt${i ? '' : ' main'}" data-a="${a}"><span class="sk-ic" aria-hidden="true">${ICONS[a]}</span>`
+        + `<span class="sk-tx"><b>${esc(label)}</b>${hint ? `<small>${esc(hint)}</small>` : ''}</span><span class="sk-go" aria-hidden="true">→</span></button>`).join('');
     $('#sk-actions').querySelectorAll('[data-a]').forEach(b => b.onclick = () => act(b.dataset.a));
     if (sheet.showModal) sheet.showModal(); else sheet.setAttribute('open', '');
   }
