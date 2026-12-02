@@ -34,7 +34,7 @@
       d.items.forEach(it => results.appendChild(tile(it)));
       notes.innerHTML = Object.entries(d.notes || {}).map(([s, t]) => `<p class="note small">${esc(t)}</p>`).join('');
       if (reset && !d.items.length) results.innerHTML = `<p class="muted sk-empty">Nothing found for “${esc(o.q)}”. Try simpler words, or switch ${o.kind === 'video' ? 'to photos' : 'to videos'}.</p>`;
-      more.hidden = !d.more;
+      more.hidden = !d.more || !d.items.length;
       if (!C.embed) history.replaceState(null, '', '/stock?' + new URLSearchParams({ q: o.q, kind: o.kind }));
     } catch (e) {
       notes.innerHTML = '<p class="note small">The search didn’t go through. Check your connection and try again.</p>';
