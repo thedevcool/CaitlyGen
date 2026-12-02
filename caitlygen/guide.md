@@ -49,6 +49,7 @@ CaitlyGen is a personal studio for short UGC-style video ads (TikTok, Reels, Sho
 
 ## Free library (free photos and videos)
 - Search millions of free photos and videos from **Pexels**, **Pixabay** and **Openverse** inside the app: open **Images → Free photos & videos**, or tap **Free library** next to Products on Studio, or **+ Free photo or video** under the lines on a video's Script tab. Choose Photos or Videos, a site (or all), and **Upright only** for 9:16 shots; the idea chips are quick starts.
+- **Suggested for you** on Studio (under **Free photos & videos**) shows a few free photos and videos by itself: a random theme at first, then ones matching the words of your idea once you type it. Tap one to use it straight away, ↻ for different ones, or **More →** (or the last tile) to open the full library on that theme.
 - Tap a result to preview it, then:
   - **Use as the product** (photos): the video cuts to it as your product. Handy for testing before you have your own photos.
   - **Use as a cutaway** / **Use in my video**: a shot between your lines (videos play, muted under your voice). On a video's Script tab it appears as one more shot button on every line (▶ marks a video); tap it on the lines you want. It can also be the **background behind you**: Edit → Background → Green/Blue screen or AI cut-out → pick the photo or clip.

@@ -15,7 +15,7 @@
       handler = onPick;
       box = document.createElement('div');
       box.id = 'cg-stockpick'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Free photos and videos');
-      const q = new URLSearchParams({ embed: '1', ...(opts.job ? { job: opts.job } : {}), ...(opts.kind ? { kind: opts.kind } : {}) });
+      const q = new URLSearchParams({ embed: '1', ...(opts.job ? { job: opts.job } : {}), ...(opts.kind ? { kind: opts.kind } : {}), ...(opts.q ? { q: opts.q } : {}) });
       box.innerHTML = `<iframe src="/stock?${q}" title="Free photos and videos"></iframe>`;
       document.body.appendChild(box); document.body.classList.add('pick-open');
       requestAnimationFrame(() => box && box.classList.add('in'));

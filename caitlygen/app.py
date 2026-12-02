@@ -442,6 +442,11 @@ def stock_search(q: str = "", kind: str = "photo", source: str = "all", page: in
     return JSONResponse(stock.search(q, kind, source, page, portrait))
 
 
+@app.get("/api/stock/suggest")
+def stock_suggest(q: str = ""):
+    return JSONResponse(stock.suggest(q))
+
+
 @app.post("/api/stock/save")
 def stock_save(ref: str = Form(...)):
     """Download one item to the server, ready for the editor (a video can take ~20 seconds)."""

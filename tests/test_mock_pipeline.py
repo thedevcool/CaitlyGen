@@ -1342,3 +1342,13 @@ def test_free_library(env):
     # rendering jobs can't take new shots; removing from the library keeps the video's own copy
     assert client.post(f"/stock/{vid['id']}/delete").status_code == 200
     assert db.get_stock(vid["id"]) is None and Path(db.get_job(job_id)["data"]["products"][1]).exists()
+
+
+def test_free_library_suggestions(env):
+    _, client, _ = env
+    d = client.get("/api/stock/suggest").json()
+    assert d["theme"] and d["items"]
+    assert {i["kind"] for i in d["items"]} == {"photo", "video"}  # both kinds show
+    d = client.get("/api/stock/suggest", params={"q": "30 seconds for my shea butter, dry skin"}).json()
+    assert d["theme"] == "shea butter dry"  # her idea's words steer it
+    assert "sugg-row" in client.get("/").text

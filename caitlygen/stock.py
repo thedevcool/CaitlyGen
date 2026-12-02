@@ -160,6 +160,12 @@ def _mock(q: str, kind: str, page: int, n: int, portrait: bool) -> list[dict]:
 
 
 SEARCHERS = {"pexels": _pexels, "pixabay": _pixabay, "openverse": _openverse}
+_CACHE: dict[tuple, tuple[float, list[dict]]] = {}  # (source, q, kind, page, portrait) -> results, kept an hour
+CACHE_SECONDS = 3600
+IDEAS = ["skincare routine", "hands applying cream", "happy woman smiling", "gift box", "shopping bags", "coffee morning",
+         "beach sunset", "city street at night", "kitchen cooking", "flowers close up", "makeup brushes", "fashion model walking",
+         "market stall", "phone shopping online", "self care spa", "gold jewelry", "fresh fruit", "candles cozy",
+         "friends laughing", "hair care", "perfume bottle", "nature leaves", "delivery package", "workspace laptop"]
 
 
 def _raise(r: httpx.Response, name: str) -> None:
@@ -197,8 +203,16 @@ def search(q: str, kind: str = "photo", source: str = "all", page: int = 1, port
     results: dict[str, list[dict]] = {}
 
     def one(s: str) -> None:
+        key = (s, q.lower(), kind, page, per, portrait)
+        hit = _CACHE.get(key)
+        if hit and time.time() - hit[0] < CACHE_SECONDS:
+            results[s] = [dict(x) for x in hit[1]]
+            return
         try:
             results[s] = SEARCHERS[s](q, kind, page, per, portrait)
+            _CACHE[key] = (time.time(), results[s])
+            if len(_CACHE) > 400:
+                _CACHE.pop(next(iter(_CACHE)))
         except StockError as e:
             notes[s] = str(e)
         except httpx.HTTPError as e:
@@ -215,6 +229,34 @@ def search(q: str, kind: str = "photo", source: str = "all", page: int = 1, port
     for it in items:
         it["saved"] = it["ref"] in seen
     return {"items": items, "notes": notes, "more": any(len(x) >= per for x in lists)}
+
+
+def suggest(q: str = "", n: int = 10) -> dict:
+    """A handful of photos and videos to tempt her on Studio: from her idea's words if given, else a random theme."""
+    import random
+
+    words = [w for w in re.findall(r"[A-Za-z]{3,}", q or "") if w.lower() not in _STOP][:3]
+    theme = " ".join(words) if words else random.choice(IDEAS)
+    page = random.randint(1, 3) if not words else 1
+    photos = search(theme, "photo", "all", page)
+    videos = search(theme, "video", "all", page)
+    mix: list[dict] = []
+    ps, vs = photos["items"], videos["items"]
+    random.shuffle(ps)
+    random.shuffle(vs)
+    while (ps or vs) and len(mix) < n:  # alternate, so both kinds show
+        if vs:
+            mix.append(vs.pop())
+        if ps and len(mix) < n:
+            mix.append(ps.pop())
+    if not mix and words:  # her words found nothing: fall back to a theme
+        return suggest("", n)
+    return {"theme": theme, "items": mix, "notes": {**photos["notes"], **videos["notes"]}}
+
+
+_STOP = {"the", "and", "for", "with", "my", "our", "your", "this", "that", "from", "seconds", "second", "end", "make",
+         "video", "videos", "about", "order", "instagram", "tiktok", "women", "men", "people", "who", "are", "not", "but",
+         "have", "has", "just", "very", "really", "want", "need", "like", "ad", "ads"}
 
 
 # ------------------------------------------------------------------ save (download + prepare)
