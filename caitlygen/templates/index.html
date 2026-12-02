@@ -51,6 +51,11 @@
     Record yourself now
     <input type="file" accept="video/*" capture="user" id="rec-now" hidden>
   </label>
+  <button type="button" class="free-lib-link free-lib-btn" data-stock-open>
+    <span class="fl-tiles" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span><b>Free photos &amp; videos</b><small>Millions of shots from Pexels, Pixabay &amp; Openverse: use them as your product, cutaways or the background</small></span>
+    <span class="arrow" aria-hidden="true">→</span>
+  </button>
   </div>
 
   <div class="panel" style="display:grid;gap:0">
@@ -213,11 +218,13 @@
     });
   }
   paintStock();
-  document.getElementById('stock-open').onclick = () => window.CaitlyStock && CaitlyStock.pick({}, (use, a) => {
+  const openStock = () => window.CaitlyStock && CaitlyStock.pick({}, (use, a) => {
     if (stockPicks.some(p => p.id === a.id && p.use === use)) return;
     if (stockPicks.length >= 12) return alert('Up to 12 free-library picks per video.');
     stockPicks.push({ id: a.id, use, kind: a.kind, title: a.title }); paintStock();
+    stockBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
+  document.querySelectorAll('#stock-open, [data-stock-open]').forEach(b => b.onclick = openStock);
 
   // --- products: add, preview, remove (kept in one hidden input)
   const picker = document.getElementById('product-picker'), hidden = document.getElementById('products');

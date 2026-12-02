@@ -1641,3 +1641,9 @@ body.pick-open { overflow: hidden; }
 .sk-remove { justify-self: center; display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 8px 12px; border: 0; border-radius: 999px;
   background: none; color: var(--muted); font: 500 13px var(--sans); cursor: pointer; }
 .sk-remove:hover { color: #ff8a6b; background: rgba(255,90,46,.08); }
+
+.free-lib-btn { width: 100%; max-width: none; margin-top: 12px; font: inherit; text-align: left; cursor: pointer;
+  transition: border-color .2s, transform .2s var(--ease); -webkit-tap-highlight-color: transparent; }
+.free-lib-btn:hover { border-color: rgba(255,179,138,.5); transform: translateY(-1px); }
+.free-lib-btn:active { transform: scale(.985); }
+.free-lib-btn .arrow { width: 30px; height: 30px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: #0a0a0a; font-size: 14px; }
