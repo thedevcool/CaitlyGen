@@ -458,6 +458,16 @@ def stock_save(ref: str = Form(...)):
     return JSONResponse(_stock_public(a))
 
 
+@app.get("/api/stock/preview")
+def stock_preview(ref: str):
+    """A short MP4 preview of a WebM/OGV clip (Wikimedia), so it plays on iPhone too."""
+    try:
+        path = stock.preview_file(ref)
+    except stock.StockError as e:
+        raise HTTPException(400, str(e))
+    return FileResponse(path, media_type="video/mp4", headers={"Cache-Control": "private, max-age=86400"})
+
+
 @app.post("/api/stock/link")
 def stock_link(url: str = Form(...)):
     """A link copied from a free site (Pexels/Pixabay page, or any photo/video file address)."""

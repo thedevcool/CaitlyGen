@@ -17,6 +17,7 @@ import logging
 import os
 import re
 import socket
+import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -460,6 +461,53 @@ def _public_host(host: str) -> bool:
     except OSError:
         return False
     return all(ipaddress.ip_address(i[4][0]).is_global for i in infos)
+
+
+_preview_lock = threading.Lock()
+PREVIEW_SECONDS = 8
+MAX_PREVIEWS = 60
+
+
+def preview_file(ref: str) -> Path:
+    """A short, small MP4 of a video that iPhones can't play as it comes (Wikimedia's WebM/OGV), made once and kept."""
+    if not re.fullmatch(r"[a-z]+:video:[A-Za-z0-9_-]{1,64}", ref or ""):
+        raise StockError("Previews are for videos.")
+    d = settings.data_dir / "stock" / "previews"
+    d.mkdir(parents=True, exist_ok=True)
+    out = d / (hashlib.sha1(ref.encode()).hexdigest()[:20] + ".mp4")
+    if out.exists():
+        return out
+    with _preview_lock:  # one at a time on a small server
+        if out.exists():
+            return out
+        src = d / (out.stem + ".src")
+        try:
+            if settings.mock:
+                media.run(["-f", "lavfi", "-i", "testsrc2=size=480x270:rate=30", "-t", "3", "-c:v", "libvpx-vp9",
+                           "-b:v", "200k", "-f", "webm", str(src)])
+            else:
+                item, url = _resolve(ref)
+                _download(item.get("preview") or url, src, 80 * 1024 * 1024)
+            media.run(["-t", str(PREVIEW_SECONDS), "-i", str(src), "-threads", str(settings.ffmpeg_threads), "-an",
+                       "-vf", "scale=-2:'min(480,ih)',fps=24,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast",
+                       "-crf", "28", "-movflags", "+faststart", str(out)])
+        except StockError:
+            raise
+        except Exception as e:
+            log.warning("Preview of %s failed: %s", ref, e)
+            out.unlink(missing_ok=True)
+            raise StockError("Couldn't make a preview of that one. You can still use it.")
+        finally:
+            src.unlink(missing_ok=True)
+        old = sorted(d.glob("*.mp4"), key=lambda f: f.stat().st_mtime)
+        for f in old[:-MAX_PREVIEWS]:
+            f.unlink(missing_ok=True)
+    return out
+
+
+def needs_preview(item: dict) -> bool:
+    """Videos whose own preview an iPhone can't play."""
+    return item.get("kind") == "video" and item.get("source") == "wikimedia"
 
 
 def _download(url: str, dest: Path, limit: int) -> None:

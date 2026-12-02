@@ -1385,3 +1385,11 @@ def test_free_library_more_sources(env):
     r = client.post("/api/stock/link", data={"url": "https://commons.wikimedia.org/wiki/File:Market_in_Lagos.jpg"})
     assert r.status_code == 200, r.text
     assert "Wikimedia" in client.get("/stock").text
+
+
+
+def test_free_library_webm_preview(env):
+    _, client, _ = env
+    r = client.get("/api/stock/preview", params={"ref": "wikimedia:video:12345"})
+    assert r.status_code == 200 and r.headers["content-type"] == "video/mp4"
+    assert client.get("/api/stock/preview", params={"ref": "wikimedia:photo:1"}).status_code == 400

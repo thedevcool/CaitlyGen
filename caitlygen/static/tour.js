@@ -2,7 +2,7 @@
 (() => {
   const KEY = 'cg-tour', SEEN = 'cg-tour-seen-';
   // What's new: bump NEWS_ID (and the 'news' steps below) with each update; Umi shows it once, then it lives under ?.
-  const NEWS_ID = '2026-12-02', NEWS_SEEN = 'cg-news-seen';
+  const NEWS_ID = '2026-12-02b', NEWS_SEEN = 'cg-news-seen';
   window.CG_NEWS_ID = NEWS_ID;
   const store = {
     get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
@@ -55,7 +55,9 @@
       { path: '/', sel: ['#sugg', '.free-lib-btn'], title: 'Suggested for you', body: 'I pick a few to get you going. Once you type your idea, they follow your words. Tap one to use it, ↻ for different ones, <b>More</b> for the full library.' },
       { path: '/', sel: ['.prod-links', '#thumbs'], title: 'Also next to Products', body: 'The <b>Free library</b> link opens it here too. On a video’s Script tab, <b>+ Free photo or video</b> adds one to a video you’re already working on.' },
       { path: '/', sel: ['#cg-help'], title: 'Keep talking to me', body: 'Send me another message while I’m still answering: it waits in line and goes out as soon as I’m done.' },
-      { path: '/', art: 'render', mood: 'cheer', title: 'Umi Pop while you wait', body: 'While a video renders, tap <b>Play Umi Pop</b> on its page for a little match-3 game. I’ll tell you the moment your video is ready. See this again any time: <b>?</b> → <b>What’s new</b>.', cta: { label: 'Try Umi Pop now', href: '/?pop=1' } },
+      { path: '/stock', sel: ['#sk-form'], title: 'More places to search', body: 'One search covers <b>Pixabay</b>, <b>Unsplash</b>, <b>Openverse</b> and <b>Wikimedia Commons</b>: photos and videos, only ones that are free to use in ads. Pick a site from the list to search just that one.' },
+      { path: '/stock', sel: ['.sk-else'], title: 'Found it somewhere else?', body: 'Open <b>Pexels</b>, <b>Mixkit</b>, <b>Coverr</b> and more in a new tab. Then <b>paste the link</b> here, or download it and tap <b>Add from your phone</b>. Wikimedia’s WebM videos are turned into MP4 for you.' },
+      { path: '/stock', art: 'render', mood: 'cheer', title: 'Umi Pop while you wait', body: 'While a video renders, tap <b>Play Umi Pop</b> on its page for a little match-3 game. I’ll tell you the moment your video is ready. See this again any time: <b>?</b> → <b>What’s new</b>.', cta: { label: 'Try Umi Pop now', href: '/?pop=1' } },
     ],
     job: [
       { sel: ['.jtabs', '.steps'], mood: 'wave', title: 'Umi here, your script is in!', body: 'Everything for this video lives on this page. On phones, these tabs move between the video, script, edit, director and files.' },

@@ -290,7 +290,7 @@
   function openSugg(it, tileEl) {
     const msg = document.getElementById('sugg-msg'); msg.textContent = '';
     document.getElementById('sugg-view').innerHTML = it.kind === 'video'
-      ? `<video src="${escH(it.preview)}" poster="${escH(it.thumb)}" muted loop autoplay playsinline controls></video>`
+      ? `<video src="${escH(it.source === 'wikimedia' ? `/api/stock/preview?ref=${encodeURIComponent(it.ref)}` : it.preview)}" poster="${escH(it.thumb)}" muted loop autoplay playsinline controls></video>`
       : `<img src="${escH(it.preview || it.thumb)}" alt="" referrerpolicy="no-referrer">`;
     document.getElementById('sugg-title').textContent = it.title || (it.kind === 'video' ? 'Video' : 'Photo');
     document.getElementById('sugg-by').textContent = `${it.kind === 'video' ? 'Video' : 'Photo'} by ${it.author || 'unknown'} on ${SRC[it.source] || it.source} · ${it.license || ''}`;

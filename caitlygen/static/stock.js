@@ -57,7 +57,8 @@
   // ---- the sheet: preview + what to do with it
   function open(it) {
     current = it; msg.textContent = '';
-    const src = it.asset ? `/stock/file/${it.asset}` : it.preview;
+    const src = it.asset ? `/stock/file/${it.asset}`
+      : (it.kind === 'video' && it.source === 'wikimedia' ? `/api/stock/preview?ref=${encodeURIComponent(it.ref)}` : it.preview);  // WebM → MP4, for iPhones
     $('#sk-view').innerHTML = it.kind === 'video'
       ? `<video src="${esc(src)}" poster="${esc(it.asset ? `/stock/file/${it.asset}?poster=1` : it.thumb)}" muted loop autoplay playsinline controls></video>`
       : `<img src="${esc(src || it.thumb)}" alt="" referrerpolicy="no-referrer">`;
