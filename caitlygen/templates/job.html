@@ -89,7 +89,9 @@
       {% endfor %}
     </div>
     {% endif %}
-    {% if s == 'failed' %}<p class="note" style="margin-top:22px">{{ job.error }}</p>{% endif %}
+    {% if s == 'failed' %}{% set parts = (job.error or '').split('\n\nDetails: ', 1) %}
+    <div class="note fail-note" style="margin-top:22px"><p style="margin:0">{{ parts[0] }}</p>
+      {% if parts | length > 1 %}<details class="fail-detail"><summary>Details</summary><code>{{ parts[1] }}</code></details>{% endif %}</div>{% endif %}
     {% if rendering %}<p class="muted" style="margin-top:22px">You can close this tab. An email arrives when it's ready.</p>{% endif %}
     {% if writing %}<p class="muted" style="margin-top:22px">About a minute. You'll get an email when the script is ready to review.</p>{% endif %}
 

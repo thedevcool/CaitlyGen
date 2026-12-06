@@ -1737,3 +1737,7 @@ body.pick-open { overflow: hidden; }
 .viewer { max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px); }
 .viewer video { max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 110px); }
 .viewer #viewer-close { display: flex; margin: 12px auto 0; min-width: 120px; }
+
+.fail-note { display: grid; gap: 8px; }
+.fail-detail summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+.fail-detail code { display: block; margin-top: 6px; font-size: 11.5px; white-space: pre-wrap; word-break: break-word; color: var(--faint, #8a857f); }

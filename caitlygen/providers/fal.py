@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 import os
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,7 @@ log = logging.getLogger("caitlygen.fal")
 INFINITALK_FPS = 25
 INFINITALK_MAX_FRAMES = 721  # ~28.8s per request; longer talk is split into chunks
 INFINITALK_CHUNK_SECONDS = 28.0
+PHOTO_AUDIO_TAIL = 0.6  # seconds of silence after each chunk, so the audio always outlasts the frames
 
 
 def _client():
@@ -125,13 +127,28 @@ def photo_avatar(image: Path, audio: Path, out: Path, prompt: str) -> Path:
         secs = min(INFINITALK_CHUNK_SECONDS, total - start)
         chunk_audio = media.extract_audio(audio, out.with_name(f"talk_chunk{i}.wav"), start, secs)
         frames = min(INFINITALK_MAX_FRAMES, max(41, math.ceil(secs * INFINITALK_FPS) + 4))
-        result = _call(settings.models.photo_avatar, {
-            "image_url": image_url,
-            "audio_url": _upload(chunk_audio),
-            "prompt": prompt,
-            "num_frames": frames,
-            "resolution": "480p",
-        })
+        # The model wants a little more audio than the frames it makes: send a short silent tail
+        # (the edit trims the clip back to the spoken length, so it never shows).
+        pad = max(PHOTO_AUDIO_TAIL, frames / INFINITALK_FPS - secs + PHOTO_AUDIO_TAIL)
+        sent = media.pad_audio(chunk_audio, pad, out.with_name(f"talk_chunk{i}_padded.wav"))
+        for attempt in range(2):
+            try:
+                result = _call(settings.models.photo_avatar, {
+                    "image_url": image_url,
+                    "audio_url": _upload(sent),
+                    "prompt": prompt,
+                    "num_frames": frames,
+                    "resolution": "480p",
+                })
+                break
+            except Exception as e:
+                need = re.search(r"at least ([\d.]+)\s*s", str(e))
+                if attempt or not need:
+                    raise
+                # it told us how long the audio must be: pad to that (plus a margin) and try once more
+                pad = float(need.group(1)) - secs + 0.5
+                log.warning("Photo avatar wanted %.2fs of audio; padding to it and retrying", float(need.group(1)))
+                sent = media.pad_audio(chunk_audio, pad, out.with_name(f"talk_chunk{i}_padded2.wav"))
         url = _find_url(result, ("video",))
         if not url:
             raise RuntimeError(f"Photo avatar returned no video: {str(result)[:300]}")

@@ -1428,3 +1428,48 @@ def test_every_item_offers_three_uses(env):
     job = db.get_job(r.headers["location"].rsplit("/", 1)[1])
     assert job["data"]["product_labels"][0].startswith("free stock video clip used as the product")
     assert "Make a presenter like this" in client.get("/stock").text or True  # rendered by stock.js
+
+
+
+def test_photo_animation_short_audio_is_padded(env, monkeypatch, tmp_path):
+    """InfiniTalk refuses audio shorter than the frames asked for: we pad a silent tail, and if it still
+    complains we pad to the length it names and retry, instead of failing her render."""
+    import subprocess
+
+    from caitlygen.config import settings
+    from caitlygen.pipeline import media
+    from caitlygen.providers import fal
+
+    tmp = env[0]
+    audio = tmp_path / "talk.wav"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=300", "-t", "15.04", str(audio)], check=True)
+    sent = []
+
+    def fake_call(model, args):
+        secs = media.duration(Path(args["audio_url"]))
+        sent.append(secs)
+        need = args["num_frames"] / 25 + 0.2
+        if len(sent) == 1 or secs < need:  # first try: pretend the model wants even more
+            raise RuntimeError(f"[{{'loc': ['body', 'audio_url'], 'msg': 'Audio is too short ({secs:.2f}s) for the requested "
+                               f"num_frames. The audio must be at least {need + 0.3:.2f}s long.'}}]")
+        return {"video": {"url": "https://x/v.mp4"}}
+
+    import dataclasses
+
+    monkeypatch.setattr(fal, "settings", dataclasses.replace(settings, mock=False))
+    monkeypatch.setattr(fal, "_upload", lambda p: str(p))
+    monkeypatch.setattr(fal, "_call", fake_call)
+    monkeypatch.setattr(fal, "_download", lambda url, out: media.still_to_video(tmp / "p0.png", audio, out))
+    out = fal.photo_avatar(tmp / "p0.png", audio, tmp_path / "avatar.mp4", "")
+    assert out.exists() and len(sent) == 2
+    assert sent[0] > 15.04 + 0.5  # the padded tail went out on the first try
+    assert sent[1] > sent[0]  # then padded to what it asked for
+
+
+def test_failures_read_plainly():
+    from caitlygen import worker
+
+    msg = worker.explain("Rendering", RuntimeError("[{'loc': ['body', 'audio_url'], 'type': 'value_error'}]"))
+    plain, details = msg.split("\n\nDetails: ", 1)
+    assert "snag" in plain and "weren't charged" in plain and "'loc'" in details
+    assert worker.explain("Rendering", ValueError("The voice-over runs 52s; the limit is 45s.")).startswith("The voice-over")
